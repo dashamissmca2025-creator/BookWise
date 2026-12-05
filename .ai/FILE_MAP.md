@@ -13,6 +13,7 @@
 | `supabase/functions/admin-staff-manage/index.ts` | Admin-only Deno Edge Function for Auth staff creation & Auth ban/unban synchronization |
 | `supabase/seed-data/` | Development seed package (`seed.sql`, `upload-assets.js`, `seed-summary.md`, 41 generated assets) |
 | `package.json`, `vite.config.js`, `tailwind.config.js`, `eslint.config.js` | React 19, Vite, Router, Tailwind CSS tokens, `@supabase/supabase-js`, ESLint |
+| `vercel.json` | Vercel deployment settings (`vite`, `dist` output, React Router SPA rewrite) |
 
 ## 2. Contexts, Layouts, Services & Shared Components (`src/`)
 | File | Responsibility |

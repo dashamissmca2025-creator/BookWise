@@ -35,5 +35,7 @@
 ---
 
 ## 3. Vercel Deployment
-- Framework Preset: **Vite**, Build Command: `npm run build`, Output Directory: `dist`.
-- Ensure SPA fallback rewrite (`/(.*) -> /index.html`) is configured in `vercel.json` before deploying so refreshes on `/staff/*`, `/admin/*`, and `/books` work cleanly.
+- `vercel.json` is configured at the project root (`framework: "vite"`, `installCommand: "npm install"`, `buildCommand: "npm run build"`, `outputDirectory: "dist"`, and SPA rewrite `"/(.*) -> /index.html"` so refreshes on `/staff/*`, `/admin/*`, and `/books` work cleanly).
+- In **Vercel Dashboard → Project Settings → Build & Development Settings**, verify **Root Directory** is blank / `.`, **Framework Preset** = **Vite**, **Build Command** = `npm run build`, **Output Directory** = `dist`, **Install Command** = `npm install`.
+- In **Vercel Dashboard → Project Settings → Environment Variables**, configure `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`.
+- After deploying on Vercel, add `https://<your-vercel-domain>` and its login/reset paths (`/login`, `/reset-password`, `/admin/reset-password`, `/staff/login`, `/staff/reset-password`) to Supabase **Authentication → URL Configuration → Redirect URLs**.
