@@ -2,6 +2,24 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { buildAppUrl } from '@/config/appConfig';
 import { isSupabaseConfigured, supabase } from '@/lib/supabaseClient';
 
+function normalizeAuthErrorMessage(err) {
+  const raw = String(err?.message || '').trim();
+  const lower = raw.toLowerCase();
+  if (lower.includes('invalid login credentials')) {
+    return 'Invalid email or password. Please check your credentials or use "Forgot password".';
+  }
+  if (lower.includes('email not confirmed')) {
+    return 'Email address is not verified yet. Please check your inbox and click the confirmation link before signing in.';
+  }
+  if (lower.includes('too many requests') || err?.status === 429) {
+    return 'Too many sign-in attempts. Please wait a minute and try again.';
+  }
+  if (lower.includes('user banned') || lower.includes('user is banned')) {
+    return 'This account has been deactivated. Contact BookWise support or Administration.';
+  }
+  return raw || 'Authentication failed. Please check your credentials and try again.';
+}
+
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
@@ -115,11 +133,19 @@ export function AuthProvider({ children }) {
 
     let mounted = true;
 
-    supabase.auth.getSession().then(({ data }) => {
-      if (!mounted) return;
-      setSession(data.session);
-      loadUserAccess(data.session);
-    });
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!mounted) return;
+        setSession(data?.session ?? null);
+        loadUserAccess(data?.session ?? null);
+      })
+      .catch(() => {
+        if (mounted) {
+          setSession(null);
+          setLoading(false);
+        }
+      });
 
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
@@ -129,11 +155,14 @@ export function AuthProvider({ children }) {
     // Re-verify account status & permissions on tab focus so deactivated staff lose access immediately
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
-        supabase.auth.getSession().then(({ data }) => {
-          if (mounted && data.session) {
-            loadUserAccess(data.session);
-          }
-        });
+        supabase.auth
+          .getSession()
+          .then(({ data }) => {
+            if (mounted && data?.session) {
+              loadUserAccess(data.session);
+            }
+          })
+          .catch(() => {});
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
@@ -147,8 +176,21 @@ export function AuthProvider({ children }) {
 
   const signIn = useCallback(async (email, password) => {
     if (!supabase) throw new Error('Supabase is not configured.');
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) throw error;
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const rawPassword = String(password || '');
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      throw new Error('Please enter a valid email address.');
+    }
+    if (!rawPassword) {
+      throw new Error('Please enter your password.');
+    }
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: cleanEmail,
+      password: rawPassword,
+    });
+    if (error) {
+      throw new Error(normalizeAuthErrorMessage(error));
+    }
     return data;
   }, []);
 

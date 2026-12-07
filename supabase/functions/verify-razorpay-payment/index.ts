@@ -47,21 +47,29 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'Order not found for your account.' }, 404);
     }
 
-    // Handle explicit customer checkout cancellation or Razorpay failure modal event
-    if (action === 'mark_failed' || action === 'mark_cancelled') {
+    // Handle explicit customer checkout cancellation, expiry, or Razorpay failure modal event
+    if (action === 'mark_failed' || action === 'mark_cancelled' || action === 'mark_expired') {
       const rzpOrderId = body?.razorpay_order_id ? String(body.razorpay_order_id).trim() : null;
-      const failureCode = body?.code ? String(body.code) : action === 'mark_cancelled' ? 'CUSTOMER_CANCELLED' : 'PAYMENT_FAILED';
-      const failureDesc = body?.description
-        ? String(body.description)
-        : action === 'mark_cancelled'
-          ? 'Checkout closed by customer before payment completion.'
-          : 'Payment failed.';
+      const statusMap: Record<string, string> = {
+        mark_cancelled: 'cancelled',
+        mark_expired: 'expired',
+        mark_failed: 'failed',
+      };
+      const targetStatus = statusMap[action] || 'failed';
+      const defaultMsg =
+        action === 'mark_cancelled'
+          ? 'Payment cancelled before completion.'
+          : action === 'mark_expired'
+            ? 'Payment session expired before confirmation.'
+            : 'Payment failed.';
+      const failureCode = body?.code ? String(body.code) : targetStatus.toUpperCase();
+      const failureDesc = body?.description ? String(body.description) : defaultMsg;
 
       if (rzpOrderId) {
         await adminClient
           .from('payment_attempts')
           .update({
-            status: action === 'mark_cancelled' ? 'cancelled' : 'failed',
+            status: targetStatus,
             failure_code: failureCode,
             failure_description: failureDesc,
           })
@@ -73,7 +81,7 @@ Deno.serve(async (req) => {
       if (orderRow.payment_status !== 'paid') {
         await adminClient.rpc('release_order_stock_reservation', {
           p_order_id: orderId,
-          p_new_payment_status: action === 'mark_cancelled' ? 'cancelled' : 'failed',
+          p_new_payment_status: targetStatus,
           p_note: failureDesc,
         });
       }
@@ -81,7 +89,7 @@ Deno.serve(async (req) => {
       return jsonResponse({
         recorded: true,
         order_id: orderId,
-        payment_status: action === 'mark_cancelled' ? 'cancelled' : 'failed',
+        payment_status: targetStatus,
       });
     }
 

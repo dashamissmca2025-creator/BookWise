@@ -30,6 +30,7 @@ export function StaffLoginPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setError('');
     setSubmitting(true);
     try {
@@ -159,6 +160,7 @@ export function StaffForgotPasswordPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setError('');
     setSubmitting(true);
     try {

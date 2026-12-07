@@ -12,10 +12,8 @@ import {
   saveCustomerAddress,
 } from '@/services/customerAccountService';
 import {
-  createRazorpayOrder,
-  loadRazorpayCheckoutScript,
-  reportRazorpayFailureOrCancel,
-  verifyRazorpayPayment,
+  isMobileBrowser,
+  openOrderRazorpayCheckout,
 } from '@/services/paymentService';
 import { formatINR } from '@/lib/formatters';
 import { Button } from '@/components/Button';
@@ -180,9 +178,8 @@ export function CheckoutPage() {
     setPaymentErrorBanner('');
     setPlacing(true);
     try {
-      const [RazorpayCtor, orderRes] = await Promise.all([
-        loadRazorpayCheckoutScript(),
-        createRazorpayOrder({
+      await openOrderRazorpayCheckout({
+        createPayload: {
           address_id: selectedAddressId,
           shipping_method_id: selectedShippingMethodId || null,
           payment_method: paymentMethod,
@@ -191,99 +188,39 @@ export function CheckoutPage() {
           customer_gstin: customerGstin.trim().toUpperCase() || null,
           idempotency_key: idempotencyKeyRef.current,
           retry_order_id: retryId || undefined,
-        }),
-      ]);
-
-      if (orderRes.already_paid) {
-        await refreshCart();
-        navigate(`/account/orders/${orderRes.order_id}?placed=1`, { replace: true });
-        return;
-      }
-
-      setPendingRetryOrderId(orderRes.order_id);
-
-      const options = {
-        key: orderRes.key_id,
-        amount: orderRes.amount_paise,
-        currency: orderRes.currency || 'INR',
-        name: 'BookWise',
-        description: `Order ${orderRes.order_number}`,
-        order_id: orderRes.razorpay_order_id,
-        prefill: orderRes.prefill || {},
-        notes: {
-          order_id: orderRes.order_id,
-          order_number: orderRes.order_number,
+          force_new_attempt: Boolean(retryId),
         },
-        theme: { color: '#1B3B2B' },
-        handler: async (response) => {
-          setVerifyingPayment(true);
-          setPaymentErrorBanner('');
-          try {
-            const verifyRes = await verifyRazorpayPayment({
-              order_id: orderRes.order_id,
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-            });
-            if (!verifyRes?.verified) {
-              throw new Error(verifyRes?.error || 'Payment verification pending.');
-            }
-            await refreshCart();
-            toast.success('Payment verified!', `Order ${orderRes.order_number} is confirmed.`);
-            navigate(`/account/orders/${orderRes.order_id}?placed=1`, { replace: true });
-          } catch (verifyErr) {
-            const msg = verifyErr?.message || 'Unable to verify payment right now.';
-            setPaymentErrorBanner(
-              `${msg} Your payment reference was received; if money was debited, check My Orders before retrying.`
-            );
-            toast.error('Verification notice', msg);
-          } finally {
-            setVerifyingPayment(false);
-            setPlacing(false);
-          }
+        preferredMethod: paymentMethod,
+        onOrderReserved: (orderRes) => setPendingRetryOrderId(orderRes.order_id),
+        onAlreadyPaid: async (orderRes) => {
+          toast.success('Order already paid', orderRes.message || `Order ${orderRes.order_number} is confirmed.`);
+          await refreshCart();
+          navigate(`/account/orders/${orderRes.order_id}?placed=1`, { replace: true });
         },
-        modal: {
-          ondismiss: async () => {
-            try {
-              await reportRazorpayFailureOrCancel({
-                orderId: orderRes.order_id,
-                razorpayOrderId: orderRes.razorpay_order_id,
-                status: 'cancelled',
-                description: 'Customer closed Razorpay Checkout without completing payment.',
-              });
-            } catch {
-              // Ignore telemetry failure
-            }
-            setPaymentErrorBanner(
-              `Checkout was closed before payment completed for order ${orderRes.order_number}. You can safely retry payment below.`
-            );
-            setPlacing(false);
-          },
+        onVerifying: (busy) => setVerifyingPayment(busy),
+        onVerified: async (orderRes) => {
+          await refreshCart();
+          toast.success('Payment successful', `Order ${orderRes.order_number} confirmed.`);
+          navigate(`/account/orders/${orderRes.order_id}?placed=1`, { replace: true });
         },
-      };
-
-      const rzp = new RazorpayCtor(options);
-      rzp.on('payment.failed', async (failResp) => {
-        const errInfo = failResp?.error || {};
-        try {
-          await reportRazorpayFailureOrCancel({
-            orderId: orderRes.order_id,
-            razorpayOrderId: orderRes.razorpay_order_id,
-            status: 'failed',
-            code: errInfo.code,
-            description: errInfo.description || errInfo.reason || 'Razorpay payment failed.',
-          });
-        } catch {
-          // Ignore telemetry error
-        }
-        setPaymentErrorBanner(
-          `Payment failed (${errInfo.description || 'Bank/UPI declined'}). No duplicate order was created — click Retry Payment to try again.`
-        );
-        toast.error('Payment failed', errInfo.description || 'Please try again.');
-        setPlacing(false);
+        onFailure: (orderRes, desc, code) => {
+          const msg =
+            code === 'VERIFICATION_PENDING'
+              ? `Your payment reference for order ${orderRes.order_number} was received and verification is in progress. Please check My Orders before retrying.`
+              : code === 'PAYMENT_EXPIRED'
+                ? `Payment session expired for order ${orderRes.order_number}. Please retry with a fresh session below.`
+                : `Payment failed (${desc}). No duplicate order was created — you can safely retry below.`;
+          setPaymentErrorBanner(msg);
+          toast.error('Payment not completed', desc);
+          setPlacing(false);
+        },
+        onCancel: (orderRes) => {
+          setPaymentErrorBanner(
+            `Payment cancelled before completion for order ${orderRes.order_number}. You can safely retry payment below.`
+          );
+          setPlacing(false);
+        },
       });
-
-      rzp.open();
     } catch (err) {
       setPaymentErrorBanner(err.message);
       toast.error('Unable to initiate Razorpay', err.message);
@@ -364,9 +301,23 @@ export function CheckoutPage() {
       )}
 
       {paymentConfig?.razorpay_mode === 'test' && razorpayEnabled && (
-        <div className="rounded-editorial border border-accent-gold/50 bg-accent-gold/10 p-3.5 text-xs text-ink-primary flex items-center gap-2">
-          <CreditCard className="h-4 w-4 shrink-0 text-brand-forest" />
-          <span>Razorpay Test Mode is active. Use test UPI/cards only — no real money is charged.</span>
+        <div className="rounded-editorial border border-accent-gold/50 bg-accent-gold/10 p-3.5 text-xs text-ink-primary flex items-start gap-2.5">
+          <CreditCard className="h-4 w-4 shrink-0 text-brand-forest mt-0.5" />
+          <div className="space-y-1">
+            <p className="font-semibold">Razorpay Test Mode Active (Sandbox Only)</p>
+            <p className="text-ink-secondary">
+              Do not scan Test Mode QR codes using a real bank UPI app (live banking apps reject sandbox QR codes as &ldquo;Invalid UPI ID&rdquo;). To test UPI in Test Mode, use Razorpay&apos;s test ID{' '}
+              <code>success@razorpay</code> or <code>failure@razorpay</code> inside Razorpay Checkout.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {razorpayEnabled && paymentConfig?.razorpay_mode === 'live' && (
+        <div className="rounded-editorial border border-brand-forest/20 bg-brand-forest/5 p-3 text-xs text-ink-secondary">
+          {isMobileBrowser()
+            ? 'Mobile UPI Intent is enabled: choose Google Pay, PhonePe, Paytm, or another installed UPI app inside Razorpay Checkout.'
+            : 'Desktop UPI QR is enabled: scan the Razorpay Dynamic QR code using any UPI app, or pay via Card / Net Banking.'}
         </div>
       )}
 

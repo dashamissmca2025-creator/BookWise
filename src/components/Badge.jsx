@@ -41,6 +41,7 @@ export function getStatusTone(status) {
     case 'warning':
       return 'warning';
     case 'cancelled':
+    case 'expired':
     case 'failed':
     case 'mismatch':
     case 'archived':

@@ -11,6 +11,7 @@
 | `phase2_customer_setup.sql` | Phase 2 additive migration (carts, wishlists, reviews, newsletter, checkout RPCs) |
 | `phase3_staff_setup.sql` | Phase 3 additive migration (9 staff tables, hardened RLS, state-machine RPCs, role permission seeds) |
 | `phase4_payments_gst_invoices.sql` | Phase 4 additive migration (Razorpay payments, refunds, webhooks, credit notes, PIN rules, `service_role` grants, paise GST/invoice engine) |
+| `phase5_payment_retry_fixes.sql` | Phase 5 additive migration (`expired` payment status, safe `prepare_order_for_payment_retry`, `cancelled`/`expired` stock re-reservation) |
 | `supabase/config.toml` | Project ID & `verify_jwt = false` config for all Deno Edge Functions |
 | `supabase/functions/_shared/common.ts` | CORS, `verifyCallerUser`, `requireAdminCaller`, WebCrypto HMAC-SHA256, Razorpay API fetch, masked details, email dispatcher |
 | `supabase/functions/admin-staff-manage/index.ts` | Admin-only Auth staff creation & ban sync (updated `42501` diagnostic hint) |
@@ -27,7 +28,8 @@
 | File | Responsibility |
 | :--- | :--- |
 | `src/config/appConfig.js` | Centralized `VITE_APP_URL` normalization, Edge Function & webhook URL derivation (zero secrets) |
-| `src/lib/gstCalculator.js` | Decimal-safe paise GST, discount, shipping tax & partial refund calculation helper |
+| `src/lib/gstCalculator.js`, `src/lib/razorpayOptions.js` | Decimal-safe paise GST calculator + Mobile UPI Intent / Desktop QR Razorpay options builder |
+| `src/components/ErrorBoundary.jsx` | Global React ErrorBoundary preventing uncaught component crashes |
 | `src/context/AuthContext.jsx` | Supabase Auth, `profiles`, `staff_profiles`, `get_my_effective_permissions()`, canonical URL redirects via `appConfig.js` |
 | `src/context/StoreConfigContext.jsx` | Public `website`, `gst`, `shipping`, `payment` (non-secret public Razorpay config), zones & methods |
 | `src/services/paymentService.js` | Razorpay Checkout loader, Edge Function invocations, transactions, refunds, reconciliation, COD collection, PIN rules, PDF downloads |

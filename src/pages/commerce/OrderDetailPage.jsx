@@ -231,6 +231,54 @@ export function OrderDetailPage() {
             </div>
           </Card>
 
+          <Card title="Payment Attempts &amp; Transactions">
+            {(order.payment_attempts || []).length === 0 && (order.payments || []).length === 0 ? (
+              <p className="text-sm text-ink-muted">No gateway attempts recorded for this order.</p>
+            ) : (
+              <div className="space-y-4 text-xs">
+                {(order.payment_attempts || []).length > 0 && (
+                  <div className="space-y-2">
+                    <p className="font-semibold uppercase tracking-wide text-ink-secondary">Attempts</p>
+                    {[...(order.payment_attempts || [])]
+                      .sort((a, b) => b.attempt_number - a.attempt_number)
+                      .map((att) => (
+                        <div key={att.id} className="flex flex-wrap items-center justify-between gap-2 rounded-editorial border border-border-soft bg-surface-ivory/50 p-3">
+                          <div className="space-y-0.5">
+                            <p className="font-semibold text-ink-primary">
+                              Attempt #{att.attempt_number} — <span className="font-mono">{att.razorpay_order_id || 'COD'}</span>
+                            </p>
+                            {att.failure_description && (
+                              <p className="text-status-error">{att.failure_description}</p>
+                            )}
+                            <p className="text-ink-muted">{formatDateTimeIST(att.created_at)}</p>
+                          </div>
+                          <div className="text-right space-y-1">
+                            <p className="font-semibold">{formatINR(att.amount)}</p>
+                            <Badge tone={getStatusTone(att.status)}>{att.status}</Badge>
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                )}
+
+                {(order.payment_refunds || []).length > 0 && (
+                  <div className="space-y-2">
+                    <p className="font-semibold uppercase tracking-wide text-ink-secondary">Refunds</p>
+                    {order.payment_refunds.map((ref) => (
+                      <div key={ref.id} className="flex flex-wrap items-center justify-between gap-2 rounded-editorial border border-border-soft p-3">
+                        <div>
+                          <p className="font-semibold">{formatINR(ref.amount)} ({ref.refund_type})</p>
+                          <p className="text-ink-secondary">{ref.reason}</p>
+                        </div>
+                        <Badge tone={getStatusTone(ref.status)}>{ref.status}</Badge>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </Card>
+
           <Card title="Order Status History">
             {(order.order_status_history || []).length === 0 ? (
               <p className="text-sm text-ink-muted">No status transitions recorded yet.</p>

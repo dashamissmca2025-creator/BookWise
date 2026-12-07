@@ -6,12 +6,9 @@ import { useStoreConfig } from '@/context/StoreConfigContext';
 import { useToast } from '@/context/ToastContext';
 import { fetchCustomerOrderDetail, fetchCustomerOrders } from '@/services/customerAccountService';
 import {
-  createRazorpayOrder,
   downloadInvoicePdf,
   fetchCustomerOrderPayments,
-  loadRazorpayCheckoutScript,
-  reportRazorpayFailureOrCancel,
-  verifyRazorpayPayment,
+  openOrderRazorpayCheckout,
 } from '@/services/paymentService';
 import { formatDateTimeIST, formatINR } from '@/lib/formatters';
 import { PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS } from '@/utils/constants';
@@ -168,8 +165,8 @@ export function AccountOrderDetailPage() {
   const canRetryPayment =
     Boolean(paymentConfig?.razorpay_enabled) &&
     order.payment_method !== 'cod' &&
-    ['created', 'pending', 'failed', 'cancelled'].includes(order.payment_status) &&
-    order.order_status !== 'cancelled';
+    ['created', 'pending', 'failed', 'cancelled', 'expired'].includes(order.payment_status) &&
+    !['cancelled', 'returned', 'refunded'].includes(order.order_status);
 
   const handleDownloadInvoice = async () => {
     if (!invoice) return;
@@ -188,68 +185,38 @@ export function AccountOrderDetailPage() {
   };
 
   const handleRetryPayment = async () => {
+    if (retrying) return;
     setRetrying(true);
     try {
-      const [RazorpayCtor, orderRes] = await Promise.all([
-        loadRazorpayCheckoutScript(),
-        createRazorpayOrder({ retry_order_id: order.id }),
-      ]);
-      if (orderRes.already_paid) {
-        await load();
-        return;
-      }
-      const rzp = new RazorpayCtor({
-        key: orderRes.key_id,
-        amount: orderRes.amount_paise,
-        currency: 'INR',
-        name: 'BookWise',
-        description: `Retry Payment — Order ${orderRes.order_number}`,
-        order_id: orderRes.razorpay_order_id,
-        prefill: orderRes.prefill || {},
-        theme: { color: '#1B3B2B' },
-        handler: async (resp) => {
-          try {
-            await verifyRazorpayPayment({
-              order_id: order.id,
-              razorpay_order_id: resp.razorpay_order_id,
-              razorpay_payment_id: resp.razorpay_payment_id,
-              razorpay_signature: resp.razorpay_signature,
-            });
-            toast.success('Payment verified!', 'Your order is confirmed.');
-            load();
-          } catch (vErr) {
-            toast.error('Verification notice', vErr.message);
-          } finally {
-            setRetrying(false);
-          }
+      await openOrderRazorpayCheckout({
+        createPayload: {
+          retry_order_id: order.id,
+          force_new_attempt: true,
         },
-        modal: {
-          ondismiss: async () => {
-            await reportRazorpayFailureOrCancel({
-              orderId: order.id,
-              razorpayOrderId: orderRes.razorpay_order_id,
-              status: 'cancelled',
-            }).catch(() => {});
-            setRetrying(false);
-            load();
-          },
+        preferredMethod: order.payment_method || 'upi',
+        onAlreadyPaid: async (res) => {
+          toast.success('Order already paid', res.message || 'Your payment was already received.');
+          await load();
+          setRetrying(false);
+        },
+        onVerified: async () => {
+          toast.success('Payment successful!', 'Your order is confirmed.');
+          await load();
+          setRetrying(false);
+        },
+        onFailure: async (_res, desc) => {
+          toast.error('Payment failed. Please try again.', desc);
+          await load();
+          setRetrying(false);
+        },
+        onCancel: async () => {
+          toast.info('Payment cancelled', 'You can retry payment whenever you are ready.');
+          await load();
+          setRetrying(false);
         },
       });
-      rzp.on('payment.failed', async (failResp) => {
-        await reportRazorpayFailureOrCancel({
-          orderId: order.id,
-          razorpayOrderId: orderRes.razorpay_order_id,
-          status: 'failed',
-          code: failResp?.error?.code,
-          description: failResp?.error?.description,
-        }).catch(() => {});
-        toast.error('Payment failed', failResp?.error?.description || 'Please try again.');
-        setRetrying(false);
-        load();
-      });
-      rzp.open();
     } catch (err) {
-      toast.error('Retry failed', err.message);
+      toast.error('Retry unavailable', err.message);
       setRetrying(false);
     }
   };

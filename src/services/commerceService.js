@@ -21,7 +21,10 @@ export async function fetchOrderDetail(id) {
       *,
       order_items(*),
       order_status_history(*, actor:profiles(full_name, email)),
-      invoices(*, invoice_items(*))
+      invoices(*, invoice_items(*)),
+      payment_attempts(*),
+      payments(*),
+      payment_refunds(*)
     `
     )
     .eq('id', id)

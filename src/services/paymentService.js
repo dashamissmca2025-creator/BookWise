@@ -1,6 +1,9 @@
 import { getEdgeFunctionUrl } from '@/config/appConfig';
+import { buildRazorpayCheckoutOptions, isMobileBrowser } from '@/lib/razorpayOptions';
 import { requireSupabase } from '@/lib/supabaseClient';
 import { logActivity } from './auditService';
+
+export { buildRazorpayCheckoutOptions, isMobileBrowser };
 
 let razorpayScriptPromise = null;
 
@@ -54,6 +57,90 @@ async function invokeFunction(functionName, body) {
   return data;
 }
 
+export async function openOrderRazorpayCheckout({
+  createPayload,
+  preferredMethod = 'upi',
+  onAlreadyPaid,
+  onOrderReserved,
+  onVerifying,
+  onVerified,
+  onFailure,
+  onCancel,
+}) {
+  const [RazorpayCtor, orderRes] = await Promise.all([
+    loadRazorpayCheckoutScript(),
+    createRazorpayOrder(createPayload),
+  ]);
+
+  if (orderRes.already_paid) {
+    await onAlreadyPaid?.(orderRes);
+    return orderRes;
+  }
+
+  onOrderReserved?.(orderRes);
+
+  const options = buildRazorpayCheckoutOptions({
+    orderRes,
+    preferredMethod,
+    onHandler: async (response) => {
+      onVerifying?.(true);
+      try {
+        const verifyRes = await verifyRazorpayPayment({
+          order_id: orderRes.order_id,
+          razorpay_order_id: response.razorpay_order_id,
+          razorpay_payment_id: response.razorpay_payment_id,
+          razorpay_signature: response.razorpay_signature,
+        });
+        if (!verifyRes?.verified) {
+          throw new Error(verifyRes?.error || 'Your payment is being verified. Please check My Orders.');
+        }
+        await onVerified?.(orderRes, verifyRes);
+      } catch (err) {
+        onFailure?.(orderRes, err?.message || 'Unable to verify payment right now.', 'VERIFICATION_PENDING');
+      } finally {
+        onVerifying?.(false);
+      }
+    },
+    onDismiss: async () => {
+      try {
+        await reportRazorpayFailureOrCancel({
+          orderId: orderRes.order_id,
+          razorpayOrderId: orderRes.razorpay_order_id,
+          status: 'cancelled',
+          description: 'Checkout closed before payment completion.',
+        });
+      } catch {
+        // Non-fatal status telemetry
+      }
+      onCancel?.(orderRes);
+    },
+  });
+
+  const rzp = new RazorpayCtor(options);
+  rzp.on('payment.failed', async (failResp) => {
+    const errInfo = failResp?.error || {};
+    const reason = errInfo.reason || '';
+    const desc = errInfo.description || 'Payment failed. Please try again.';
+    const isExpired = reason.toLowerCase().includes('timeout') || errInfo.code === 'BAD_REQUEST_ERROR' && desc.toLowerCase().includes('expired');
+
+    try {
+      await reportRazorpayFailureOrCancel({
+        orderId: orderRes.order_id,
+        razorpayOrderId: orderRes.razorpay_order_id,
+        status: isExpired ? 'expired' : 'failed',
+        code: errInfo.code,
+        description: desc,
+      });
+    } catch {
+      // Non-fatal status telemetry
+    }
+    onFailure?.(orderRes, desc, errInfo.code || (isExpired ? 'PAYMENT_EXPIRED' : 'PAYMENT_FAILED'));
+  });
+
+  rzp.open();
+  return orderRes;
+}
+
 // ---- CUSTOMER RAZORPAY CHECKOUT ----
 export async function createRazorpayOrder(payload) {
   return invokeFunction('create-razorpay-order', payload);
@@ -64,8 +151,14 @@ export async function verifyRazorpayPayment(payload) {
 }
 
 export async function reportRazorpayFailureOrCancel({ orderId, razorpayOrderId, status = 'failed', code, description }) {
+  const action =
+    status === 'cancelled'
+      ? 'mark_cancelled'
+      : status === 'expired'
+        ? 'mark_expired'
+        : 'mark_failed';
   return invokeFunction('verify-razorpay-payment', {
-    action: status === 'cancelled' ? 'mark_cancelled' : 'mark_failed',
+    action,
     order_id: orderId,
     razorpay_order_id: razorpayOrderId,
     code,

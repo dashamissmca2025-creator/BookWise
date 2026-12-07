@@ -74,6 +74,7 @@ export const PAYMENT_STATUS_LABELS = {
   paid: 'Paid',
   failed: 'Failed',
   cancelled: 'Cancelled',
+  expired: 'Expired',
   refunded: 'Refunded',
   partially_refunded: 'Partially Refunded',
 };

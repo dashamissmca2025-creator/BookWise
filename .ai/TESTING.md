@@ -9,7 +9,7 @@
 | Date | Check / Command | Scope | Result | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | 2026-12-03 | Live Supabase REST check (`/rest/v1/categories`) | Phase 1 `categories` read + `GRANT`s | **PASSED (200 OK)** | Verified Phase 1 schema & category seeds live. |
-| 2026-12-07 | `npm test` (`node --test tests/*.test.js`) | GST inclusive/exclusive, intra/inter-state, mixed rates, coupon splits, shipping tax, odd-paisa rounding, exempt/nil/zero-rated, partial refund GST split (`tests/gstCalculator.test.js`) | **PASSED (8/8 passed, 0 failed)** | Automated paise engine verification. |
+| 2026-12-07 | `npm test` (`node --test tests/*.test.js`) | GST inclusive/exclusive, CGST/SGST vs IGST, shipping tax, rounding, partial refund, Desktop QR vs Mobile UPI Intent Checkout config | **PASSED (10/10 passed, 0 failed)** | Automated paise GST & Razorpay options verification. |
 | 2026-12-07 | `npm run lint` (`eslint .`) | All `.js` and `.jsx` files across Admin, Customer, Staff & Tests | **PASSED (0 errors, 0 warnings)** | Run after final Step 9 edits. |
 | 2026-12-07 | `npm run build` (`vite build`) | Full production Vite bundle | **PASSED (`6.37s`)** | `✓ 1730 modules transformed`; `dist/index.html` (`0.86 kB`), CSS (`28.23 kB`), JS (`1,027.99 kB`). |
 | 2026-12-07 | Bundle secret check (`Select-String` on `dist/assets/*.js`) | Verify zero backend secret values in frontend bundle | **PASSED** | Only static UI warning labels naming env var docs appeared; zero secrets in bundle. |

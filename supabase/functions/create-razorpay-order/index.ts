@@ -1,9 +1,10 @@
-// BookWise Edge Function: Create Trusted Internal Order + Razorpay Order
+// BookWise Edge Function: Create Trusted Internal Order + Razorpay Order (with safe retry & reconciliation)
 import {
   corsHeaders,
   getRazorpayCredentials,
   getServiceAdminClient,
   jsonResponse,
+  maskPaymentMethodDetails,
   razorpayFetch,
   ResponseError,
   verifyCallerUser,
@@ -42,27 +43,25 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const retryOrderId = body?.retry_order_id ? String(body.retry_order_id).trim() : null;
     const idempotencyKey = body?.idempotency_key ? String(body.idempotency_key).trim() : null;
+    const forceNewAttempt = Boolean(body?.force_new_attempt);
+    const reservationMinutes = Math.max(5, Number(paySettings?.reservation_timeout_minutes ?? 30));
 
     let orderRow: Record<string, unknown> | null = null;
 
     if (retryOrderId) {
-      const { data: existingOrder, error: exErr } = await adminClient
-        .from('orders')
-        .select('*')
-        .eq('id', retryOrderId)
-        .eq('customer_id', user.id)
-        .single();
+      const { data: preparedOrder, error: prepErr } = await adminClient.rpc(
+        'prepare_order_for_payment_retry',
+        {
+          p_order_id: retryOrderId,
+          p_customer_id: user.id,
+          p_reservation_minutes: reservationMinutes,
+        }
+      );
 
-      if (exErr || !existingOrder) {
-        return jsonResponse({ error: 'Order not found for retry.' }, 404);
+      if (prepErr || !preparedOrder) {
+        return jsonResponse({ error: prepErr?.message || 'Order is not eligible for payment retry.' }, 400);
       }
-      if (existingOrder.payment_status === 'paid') {
-        return jsonResponse({ error: 'This order has already been paid.' }, 400);
-      }
-      if (existingOrder.order_status === 'cancelled') {
-        return jsonResponse({ error: 'Cancelled orders cannot be paid.' }, 400);
-      }
-      orderRow = existingOrder;
+      orderRow = preparedOrder as Record<string, unknown>;
     } else {
       const { data: reservedOrder, error: resErr } = await adminClient.rpc(
         'reserve_order_for_online_checkout',
@@ -75,7 +74,7 @@ Deno.serve(async (req) => {
           p_customer_notes: body?.customer_notes || null,
           p_idempotency_key: idempotencyKey,
           p_customer_gstin: body?.customer_gstin || null,
-          p_reservation_minutes: paySettings?.reservation_timeout_minutes ?? 30,
+          p_reservation_minutes: reservationMinutes,
         }
       );
 
@@ -85,12 +84,63 @@ Deno.serve(async (req) => {
       orderRow = reservedOrder as Record<string, unknown>;
     }
 
-    if (orderRow.payment_status === 'paid') {
+    if (
+      orderRow.payment_status === 'paid' ||
+      orderRow.payment_status === 'refunded' ||
+      orderRow.payment_status === 'partially_refunded'
+    ) {
       return jsonResponse({
         already_paid: true,
         order_id: orderRow.id,
         order_number: orderRow.order_number,
+        message: 'This order has already been paid.',
       });
+    }
+
+    // Reconcile any prior Razorpay attempt BEFORE starting a new one so delayed captures never duplicate payments
+    const { data: priorAttempts } = await adminClient
+      .from('payment_attempts')
+      .select('id, razorpay_order_id, status, expires_at')
+      .eq('order_id', orderRow.id)
+      .order('attempt_number', { ascending: false })
+      .limit(5);
+
+    const rzpOrdersToCheck = Array.from(
+      new Set(
+        [orderRow.razorpay_order_id, ...(priorAttempts || []).map((a) => a.razorpay_order_id)]
+          .filter(Boolean)
+          .map(String)
+      )
+    );
+
+    for (const oldRzpOrdId of rzpOrdersToCheck) {
+      try {
+        const rzpCheck = await razorpayFetch(`/orders/${encodeURIComponent(oldRzpOrdId)}/payments`, {
+          method: 'GET',
+        });
+        const items = Array.isArray(rzpCheck.items) ? (rzpCheck.items as Record<string, unknown>[]) : [];
+        const captured = items.find((p) => p.status === 'captured');
+        if (captured) {
+          await adminClient.rpc('confirm_razorpay_payment_tx', {
+            p_order_id: orderRow.id,
+            p_razorpay_order_id: oldRzpOrdId,
+            p_razorpay_payment_id: String(captured.id),
+            p_method: String(captured.method || 'other'),
+            p_method_details: maskPaymentMethodDetails(captured),
+            p_amount_paise: Number(captured.amount || 0),
+            p_currency: String(captured.currency || 'INR'),
+            p_verified_via: 'reconciliation',
+          });
+          return jsonResponse({
+            already_paid: true,
+            order_id: orderRow.id,
+            order_number: orderRow.order_number,
+            message: 'Your earlier payment was already received and your order is confirmed.',
+          });
+        }
+      } catch {
+        // Non-fatal check; continue creating/reusing attempt
+      }
     }
 
     const amountPaise = Math.round(Number(orderRow.grand_total || 0) * 100);
@@ -98,7 +148,7 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'Payable order amount must be greater than ₹0.00.' }, 400);
     }
 
-    // Reuse active open payment attempt if one already exists for this order & same amount
+    const nowMs = Date.now();
     const { data: activeAttempt } = await adminClient
       .from('payment_attempts')
       .select('*')
@@ -109,7 +159,18 @@ Deno.serve(async (req) => {
       .limit(1)
       .maybeSingle();
 
-    if (activeAttempt?.razorpay_order_id) {
+    const activeNotExpired =
+      activeAttempt?.razorpay_order_id &&
+      (!activeAttempt.expires_at || new Date(activeAttempt.expires_at).getTime() > nowMs + 60_000);
+
+    // On explicit retry or expiry, close old open attempts so Razorpay generates a fresh QR / UPI Intent session
+    if (activeAttempt && (forceNewAttempt || retryOrderId || !activeNotExpired)) {
+      await adminClient
+        .from('payment_attempts')
+        .update({ status: 'expired' })
+        .eq('order_id', orderRow.id)
+        .in('status', ['created', 'pending']);
+    } else if (activeNotExpired) {
       return jsonResponse({
         order_id: orderRow.id,
         order_number: orderRow.order_number,
@@ -120,6 +181,7 @@ Deno.serve(async (req) => {
         currency: 'INR',
         key_id: keyId,
         mode: paySettings?.razorpay_mode || (keyId.startsWith('rzp_live_') ? 'live' : 'test'),
+        expires_at: activeAttempt.expires_at,
         prefill: {
           name: orderRow.customer_name_snapshot || profile.full_name || '',
           email: orderRow.customer_email_snapshot || profile.email || '',
@@ -128,13 +190,13 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Create new Razorpay Order on trusted backend
     const { count: prevAttempts } = await adminClient
       .from('payment_attempts')
       .select('id', { count: 'exact', head: true })
       .eq('order_id', orderRow.id);
 
     const attemptNum = (prevAttempts || 0) + 1;
+    const expiresAtIso = new Date(nowMs + Math.min(reservationMinutes, 15) * 60_000).toISOString();
 
     const rzpOrder = await razorpayFetch('/orders', {
       method: 'POST',
@@ -146,6 +208,7 @@ Deno.serve(async (req) => {
           bookwise_order_id: String(orderRow.id),
           order_number: String(orderRow.order_number),
           customer_id: user.id,
+          attempt_number: String(attemptNum),
         },
       }),
     });
@@ -167,6 +230,7 @@ Deno.serve(async (req) => {
         amount_paise: amountPaise,
         currency: 'INR',
         status: 'created',
+        expires_at: expiresAtIso,
         idempotency_key: idempotencyKey ? `${idempotencyKey}-a${attemptNum}` : null,
       })
       .select()
@@ -178,19 +242,24 @@ Deno.serve(async (req) => {
 
     await adminClient
       .from('orders')
-      .update({ razorpay_order_id: rzpOrderId, payment_status: 'created' })
+      .update({
+        razorpay_order_id: rzpOrderId,
+        payment_status: attemptNum > 1 ? 'pending' : 'created',
+      })
       .eq('id', orderRow.id);
 
     return jsonResponse({
       order_id: orderRow.id,
       order_number: orderRow.order_number,
       attempt_id: attemptRow.id,
+      attempt_number: attemptNum,
       razorpay_order_id: rzpOrderId,
       amount_paise: amountPaise,
       amount: orderRow.grand_total,
       currency: 'INR',
       key_id: keyId,
       mode: paySettings?.razorpay_mode || (keyId.startsWith('rzp_live_') ? 'live' : 'test'),
+      expires_at: expiresAtIso,
       prefill: {
         name: orderRow.customer_name_snapshot || profile.full_name || '',
         email: orderRow.customer_email_snapshot || profile.email || '',

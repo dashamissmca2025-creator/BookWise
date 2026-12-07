@@ -129,7 +129,8 @@ export function AdminLayout() {
       .eq('is_read', false)
       .then(({ count }) => {
         if (active && typeof count === 'number') setUnreadCount(count);
-      });
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
