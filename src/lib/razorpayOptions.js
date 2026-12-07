@@ -18,15 +18,26 @@ export function buildRazorpayCheckoutOptions({
   onDismiss,
 }) {
   const mobile = isMobileBrowser(userAgent);
+  const isTestMode = orderRes?.mode === 'test' || String(orderRes?.key_id || '').startsWith('rzp_test_');
 
   // Official Razorpay Standard Checkout display config:
-  // Mobile Web prioritizes UPI Intent (Google Pay, PhonePe, Paytm) with QR fallback.
-  // Desktop Web uses Dynamic QR Code. Manual deprecated Collect-only flow is never enforced.
+  // - Live Mode: Mobile Web prioritizes UPI Intent (GPay/PhonePe/Paytm) with QR fallback;
+  //   Desktop Web uses Dynamic QR (excluding deprecated general UPI Collect).
+  // - Test Mode: Includes 'collect' flow alongside 'intent'/'qr' so Razorpay's sandbox UI
+  //   displays the input field for Test VPAs (`success@razorpay` / `failure@razorpay`).
+  const upiFlows = isTestMode
+    ? mobile
+      ? ['intent', 'collect', 'qr']
+      : ['collect', 'qr']
+    : mobile
+      ? ['intent', 'qr']
+      : ['qr'];
+
   const displayConfig = {
     display: {
       payment_methods: {
         upi: {
-          flows: mobile ? ['intent', 'qr'] : ['qr'],
+          flows: upiFlows,
           ...(mobile ? { apps: ['google_pay', 'phonepe', 'paytm'] } : {}),
         },
       },
