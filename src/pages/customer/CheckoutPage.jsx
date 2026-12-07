@@ -27,7 +27,7 @@ const PIN_REGEX = /^[1-9][0-9]{5}$/;
 export function CheckoutPage() {
   const { user } = useAuth();
   const { items, refreshCart } = useCart();
-  const { shipping, shippingMethods, payment: paymentConfig, gst } = useStoreConfig();
+  const { shipping, shippingMethods, payment: paymentConfig, gst, loading: configLoading } = useStoreConfig();
   const toast = useToast();
   const navigate = useNavigate();
 
@@ -38,6 +38,7 @@ export function CheckoutPage() {
   const [selectedAddressId, setSelectedAddressId] = useState('');
   const [selectedShippingMethodId, setSelectedShippingMethodId] = useState('');
   const [paymentMethod, setPaymentMethod] = useState(razorpayEnabled ? 'upi' : 'cod');
+  const hasChosenPaymentRef = useRef(false);
   const [couponInput, setCouponInput] = useState('');
   const [appliedCouponCode, setAppliedCouponCode] = useState('');
   const [customerNotes, setCustomerNotes] = useState('');
@@ -50,6 +51,7 @@ export function CheckoutPage() {
   const [verifyingPayment, setVerifyingPayment] = useState(false);
   const [paymentErrorBanner, setPaymentErrorBanner] = useState('');
   const [pendingRetryOrderId, setPendingRetryOrderId] = useState(null);
+  const [pendingRetryOrderNumber, setPendingRetryOrderNumber] = useState('');
 
   const [addrModal, setAddrModal] = useState(false);
   const [addrForm, setAddrForm] = useState({
@@ -91,10 +93,13 @@ export function CheckoutPage() {
   }, [shippingMethods, selectedShippingMethodId]);
 
   useEffect(() => {
-    if (razorpayEnabled && paymentMethod === 'cod' && !codEnabled) {
+    if (configLoading) return;
+    if (razorpayEnabled && !hasChosenPaymentRef.current && paymentMethod === 'cod') {
+      setPaymentMethod('upi');
+    } else if (razorpayEnabled && paymentMethod === 'cod' && !codEnabled) {
       setPaymentMethod('upi');
     }
-  }, [razorpayEnabled, codEnabled, paymentMethod]);
+  }, [configLoading, razorpayEnabled, codEnabled, paymentMethod]);
 
   const runPreview = useCallback(
     async (couponToCheck = appliedCouponCode) => {
@@ -174,7 +179,24 @@ export function CheckoutPage() {
     }
   };
 
+  const selectPaymentMethod = (method) => {
+    hasChosenPaymentRef.current = true;
+    setPaymentMethod(method);
+  };
+
+  const resetPendingRetryToNewOrder = () => {
+    setPendingRetryOrderId(null);
+    setPendingRetryOrderNumber('');
+    setPaymentErrorBanner('');
+    idempotencyKeyRef.current =
+      typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `bw-${Date.now()}-${Math.random()}`;
+  };
+
   const launchRazorpayCheckout = async (retryId = pendingRetryOrderId) => {
+    const onlineMethod = paymentMethod === 'cod' ? 'upi' : paymentMethod;
+    if (paymentMethod === 'cod') {
+      setPaymentMethod('upi');
+    }
     setPaymentErrorBanner('');
     setPlacing(true);
     try {
@@ -182,7 +204,7 @@ export function CheckoutPage() {
         createPayload: {
           address_id: selectedAddressId,
           shipping_method_id: selectedShippingMethodId || null,
-          payment_method: paymentMethod,
+          payment_method: onlineMethod,
           coupon_code: appliedCouponCode || null,
           customer_notes: customerNotes,
           customer_gstin: customerGstin.trim().toUpperCase() || null,
@@ -190,8 +212,11 @@ export function CheckoutPage() {
           retry_order_id: retryId || undefined,
           force_new_attempt: Boolean(retryId),
         },
-        preferredMethod: paymentMethod,
-        onOrderReserved: (orderRes) => setPendingRetryOrderId(orderRes.order_id),
+        preferredMethod: onlineMethod,
+        onOrderReserved: (orderRes) => {
+          setPendingRetryOrderId(orderRes.order_id);
+          setPendingRetryOrderNumber(orderRes.order_number || '');
+        },
         onAlreadyPaid: async (orderRes) => {
           toast.success('Order already paid', orderRes.message || `Order ${orderRes.order_number} is confirmed.`);
           await refreshCart();
@@ -306,8 +331,8 @@ export function CheckoutPage() {
           <div className="space-y-1">
             <p className="font-semibold">Razorpay Test Mode Active (Sandbox Only)</p>
             <p className="text-ink-secondary">
-              Do not scan Test Mode QR codes with real banking apps — real UPI apps reject sandbox QRs as &ldquo;Invalid UPI QR Code&rdquo;, and real Google Pay / Paytm apps cannot settle Test Mode transactions. To test order confirmation and webhooks in Test Mode, use Razorpay&apos;s sandbox{' '}
-              <strong>Test Card</strong> or <strong>Netbanking</strong> flows inside Checkout (or <code>success@razorpay</code> / <code>failure@razorpay</code> when shown by Razorpay).
+              Do not scan Test Mode QR codes with real banking apps — real UPI apps reject sandbox QRs as &ldquo;Invalid UPI QR Code&rdquo;, real Google Pay / Paytm cannot settle Test Mode transactions, and Razorpay hides manual UPI ID entry under NPCI rules. To test an online payment in Test Mode, click{' '}
+              <strong>Pay with Razorpay</strong> and choose <strong>Netbanking</strong> (pick any bank &rarr; click <strong>Success</strong>) or <strong>Card</strong> (<code>4100 2800 0000 1007</code>, future expiry, CVV <code>123</code>, any 4&ndash;6 digit OTP).
             </p>
           </div>
         </div>
@@ -334,7 +359,7 @@ export function CheckoutPage() {
             <AlertCircle className="h-4 w-4 shrink-0" />
             <span>{paymentErrorBanner}</span>
           </div>
-          {pendingRetryOrderId && paymentMethod !== 'cod' && (
+          {pendingRetryOrderId && (
             <Button size="sm" variant="secondary" onClick={() => launchRazorpayCheckout(pendingRetryOrderId)} loading={placing}>
               <RefreshCw className="h-3.5 w-3.5" /> Retry Payment
             </Button>
@@ -447,7 +472,11 @@ export function CheckoutPage() {
             <div className="space-y-2.5 text-sm">
               <label
                 className={`flex items-center justify-between rounded-editorial border p-4 ${
-                  codEnabled ? 'cursor-pointer border-brand-forest bg-brand-forest/5' : 'opacity-60 border-border-soft'
+                  codEnabled && !pendingRetryOrderId
+                    ? paymentMethod === 'cod'
+                      ? 'cursor-pointer border-brand-forest bg-brand-forest/5'
+                      : 'cursor-pointer border-border-soft hover:bg-surface-warm/40'
+                    : 'opacity-60 border-border-soft bg-surface-warm/40'
                 }`}
               >
                 <div className="flex items-center gap-3">
@@ -455,19 +484,35 @@ export function CheckoutPage() {
                     type="radio"
                     name="payment-method"
                     checked={paymentMethod === 'cod'}
-                    disabled={!codEnabled}
-                    onChange={() => setPaymentMethod('cod')}
+                    disabled={!codEnabled || Boolean(pendingRetryOrderId)}
+                    onChange={() => selectPaymentMethod('cod')}
                     className="accent-brand-forest"
                   />
                   <div>
                     <p className="font-semibold text-ink-primary">Cash on Delivery (COD)</p>
                     <p className="text-xs text-ink-secondary">
-                      {codEnabled ? 'Pay in cash or UPI upon delivery.' : 'Currently disabled in store settings.'}
+                      {pendingRetryOrderId
+                        ? `Disabled while retrying online order ${pendingRetryOrderNumber || ''}. Complete online payment or switch to a new order below.`
+                        : codEnabled
+                          ? 'Pay in cash or UPI upon delivery.'
+                          : 'Currently disabled in store settings.'}
                     </p>
                   </div>
                 </div>
                 {Number(shipping.cod_fee) > 0 && <span className="text-xs font-medium">+{formatINR(shipping.cod_fee)}</span>}
               </label>
+
+              {pendingRetryOrderId && codEnabled && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={resetPendingRetryToNewOrder}
+                    className="text-xs font-medium text-brand-forest hover:underline"
+                  >
+                    Abandon retry for {pendingRetryOrderNumber || 'unpaid order'} &amp; switch to Cash on Delivery
+                  </button>
+                </div>
+              )}
 
               {[
                 ['upi', 'UPI (GPay, PhonePe, BHIM)', 'Instant payment via Razorpay Checkout'],
@@ -490,7 +535,7 @@ export function CheckoutPage() {
                       name="payment-method"
                       checked={paymentMethod === key}
                       disabled={!razorpayEnabled}
-                      onChange={() => setPaymentMethod(key)}
+                      onChange={() => selectPaymentMethod(key)}
                       className="accent-brand-forest"
                     />
                     <div>

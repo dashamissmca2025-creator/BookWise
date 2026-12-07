@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Download, Package, RefreshCw } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle2, Download, Package, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useStoreConfig } from '@/context/StoreConfigContext';
 import { useToast } from '@/context/ToastContext';
@@ -71,6 +71,23 @@ export function AccountOrdersPage() {
           {orders.map((o) => {
             const totalItems = (o.order_items || []).reduce((s, i) => s + Number(i.quantity || 0), 0);
             const addr = o.shipping_address_snapshot || {};
+            const isUnpaidOnline =
+              o.payment_method !== 'cod' &&
+              ['created', 'pending', 'failed', 'cancelled', 'expired'].includes(o.payment_status);
+            const displayOrderStatusLabel = isUnpaidOnline
+              ? o.payment_status === 'cancelled'
+                ? 'payment cancelled'
+                : o.payment_status === 'failed'
+                  ? 'payment failed'
+                  : o.payment_status === 'expired'
+                    ? 'payment expired'
+                    : 'awaiting payment'
+              : o.order_status.replaceAll('_', ' ');
+            const displayOrderTone = isUnpaidOnline
+              ? o.payment_status === 'failed' || o.payment_status === 'cancelled'
+                ? 'error'
+                : 'warning'
+              : getStatusTone(o.order_status);
             return (
               <div key={o.id} className="rounded-editorial border border-border-soft bg-surface-ivory/50 p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -81,8 +98,10 @@ export function AccountOrdersPage() {
                     <p className="text-xs text-ink-muted">Placed on {formatDateTimeIST(o.placed_at)}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge tone={getStatusTone(o.payment_status)}>Payment: {o.payment_status}</Badge>
-                    <Badge tone={getStatusTone(o.order_status)}>{o.order_status.replaceAll('_', ' ')}</Badge>
+                    <Badge tone={getStatusTone(o.payment_status)}>
+                      Payment: {PAYMENT_STATUS_LABELS[o.payment_status] || o.payment_status}
+                    </Badge>
+                    <Badge tone={displayOrderTone}>{displayOrderStatusLabel}</Badge>
                   </div>
                 </div>
 
@@ -93,7 +112,9 @@ export function AccountOrdersPage() {
                   <div className="flex items-center gap-4">
                     <span className="font-semibold text-sm text-ink-primary">{formatINR(o.grand_total)}</span>
                     <Link to={`/account/orders/${o.id}`}>
-                      <Button variant="secondary" size="sm">Track &amp; View Details</Button>
+                      <Button variant={isUnpaidOnline ? 'primary' : 'secondary'} size="sm">
+                        {isUnpaidOnline ? 'Complete Payment' : 'Track & View Details'}
+                      </Button>
                     </Link>
                   </div>
                 </div>
@@ -159,7 +180,12 @@ export function AccountOrderDetailPage() {
   }
 
   const isException = ['cancelled', 'returned', 'refunded'].includes(order.order_status);
-  const currentStageIndex = TRACKING_STAGES.findIndex((s) => s.key === order.order_status);
+  const isUnpaidOnline =
+    order.payment_method !== 'cod' &&
+    ['created', 'pending', 'failed', 'cancelled', 'expired'].includes(order.payment_status);
+  const currentStageIndex = isUnpaidOnline
+    ? -1
+    : TRACKING_STAGES.findIndex((s) => s.key === order.order_status);
   const addr = order.shipping_address_snapshot || {};
   const invoice = Array.isArray(order.invoices) ? order.invoices[0] : order.invoices;
   const canRetryPayment =
@@ -227,7 +253,7 @@ export function AccountOrderDetailPage() {
         <ArrowLeft className="h-3.5 w-3.5" /> Back to My Orders
       </Link>
 
-      {justPlaced && (
+      {justPlaced && !isUnpaidOnline && (
         <div className="rounded-editorial border border-status-success/40 bg-status-success/10 p-4 flex items-start gap-3">
           <CheckCircle2 className="h-5 w-5 text-status-success shrink-0 mt-0.5" />
           <div className="text-sm">
@@ -239,11 +265,46 @@ export function AccountOrderDetailPage() {
         </div>
       )}
 
+      {isUnpaidOnline && !isException && (
+        <div role="alert" className="rounded-editorial border border-status-error/40 bg-status-error/5 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-3 text-sm">
+            <AlertCircle className="h-5 w-5 text-status-error shrink-0 mt-0.5" />
+            <div>
+              <p className="font-semibold text-ink-primary">
+                Payment Not Completed — {PAYMENT_STATUS_LABELS[order.payment_status] || order.payment_status}
+              </p>
+              <p className="text-xs text-ink-secondary mt-0.5">
+                This order is awaiting payment confirmation and has not been confirmed for dispatch yet.
+              </p>
+            </div>
+          </div>
+          {canRetryPayment && (
+            <Button size="sm" onClick={handleRetryPayment} loading={retrying}>
+              <RefreshCw className="h-3.5 w-3.5" /> Complete / Retry Payment ({formatINR(order.grand_total)})
+            </Button>
+          )}
+        </div>
+      )}
+
       {/* Tracking Timeline */}
       <Card
         title={`Order ${order.order_number}`}
         subtitle={`Placed on ${formatDateTimeIST(order.placed_at)}`}
-        actions={<Badge tone={getStatusTone(order.order_status)}>{order.order_status.replaceAll('_', ' ')}</Badge>}
+        actions={
+          <Badge
+            tone={
+              isUnpaidOnline
+                ? order.payment_status === 'failed' || order.payment_status === 'cancelled'
+                  ? 'error'
+                  : 'warning'
+                : getStatusTone(order.order_status)
+            }
+          >
+            {isUnpaidOnline
+              ? `Awaiting Payment (${PAYMENT_STATUS_LABELS[order.payment_status] || order.payment_status})`
+              : order.order_status.replaceAll('_', ' ')}
+          </Badge>
+        }
       >
         {isException ? (
           <div className="rounded-editorial border border-status-error/30 bg-status-error/5 p-3 text-xs text-ink-primary">
