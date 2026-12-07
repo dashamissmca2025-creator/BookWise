@@ -68,12 +68,44 @@ export const PAYMENT_METHOD_LABELS = {
 };
 
 export const PAYMENT_STATUS_LABELS = {
+  created: 'Initiated',
   pending: 'Pending',
+  authorized: 'Authorized',
   paid: 'Paid',
   failed: 'Failed',
+  cancelled: 'Cancelled',
   refunded: 'Refunded',
   partially_refunded: 'Partially Refunded',
 };
+
+export const GST_RATE_OPTIONS = [
+  { value: '0', label: '0% GST' },
+  { value: '5', label: '5% GST (2.5% CGST + 2.5% SGST / 5% IGST)' },
+  { value: '12', label: '12% GST (6% CGST + 6% SGST / 12% IGST)' },
+  { value: '18', label: '18% GST (9% CGST + 9% SGST / 18% IGST)' },
+  { value: '28', label: '28% GST (14% CGST + 14% SGST / 28% IGST)' },
+];
+
+export const TAX_TREATMENT_OPTIONS = [
+  { value: 'taxable', label: 'Taxable (Standard GST Slab)' },
+  { value: 'exempt', label: 'Exempt (e.g. Exempt Printed Books)' },
+  { value: 'nil_rated', label: 'Nil Rated (0% Tariff)' },
+  { value: 'zero_rated', label: 'Zero Rated (Export / Special)' },
+  { value: 'non_gst', label: 'Non-GST Supply' },
+];
+
+export const SHIPPING_TAX_TREATMENT_OPTIONS = [
+  { value: 'exempt', label: 'Exempt / No Separate Shipping GST' },
+  { value: 'zero_rated', label: 'Zero Rated (0%)' },
+  { value: 'taxable', label: 'Taxable at Configured Shipping GST Rate' },
+];
+
+export const COD_INVOICE_TRIGGER_OPTIONS = [
+  { value: 'on_collection', label: 'When COD Cash/UPI is Collected (Recommended)' },
+  { value: 'on_delivery', label: 'When Order is Marked Delivered' },
+  { value: 'on_dispatch', label: 'When Order is Dispatched / Shipped' },
+  { value: 'on_order', label: 'Immediately When COD Order is Placed' },
+];
 
 export const HOMEPAGE_SECTION_TYPES = [
   { value: 'featured_books', label: 'Featured Books' },

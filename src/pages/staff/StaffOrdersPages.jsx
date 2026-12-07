@@ -11,6 +11,7 @@ import {
   fetchStaffOrders,
   upsertShipmentUpdate,
 } from '@/services/staffService';
+import { recordCodCollection } from '@/services/paymentService';
 import { formatDateTimeIST, formatINR } from '@/lib/formatters';
 import {
   ORDER_STATUS_LIFECYCLE,
@@ -206,6 +207,10 @@ export function StaffOrderDetailPage() {
   const [shipLocation, setShipLocation] = useState('');
   const [shipDesc, setShipDesc] = useState('');
   const [saving, setSaving] = useState(false);
+  const [codAmount, setCodAmount] = useState('');
+  const [codRef, setCodRef] = useState('');
+  const [codNotes, setCodNotes] = useState('');
+  const [collectingCod, setCollectingCod] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -228,6 +233,7 @@ export function StaffOrderDetailPage() {
       setCourierName(shipment?.courier_name || ord.courier_name || '');
       setTrackingNumber(shipment?.tracking_number || ord.tracking_number || '');
       setShipStatus(shipment?.status || 'packed');
+      setCodAmount(String(ord.grand_total ?? ''));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -477,6 +483,45 @@ export function StaffOrderDetailPage() {
                   </Button>
                 </form>
               )}
+            </Card>
+          )}
+
+          {canUpdateStatus && order.payment_method === 'cod' && order.payment_status !== 'paid' && order.order_status !== 'cancelled' && (
+            <Card title="Record COD Payment Collection">
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setCollectingCod(true);
+                  try {
+                    await recordCodCollection({
+                      orderId: order.id,
+                      collectedAmount: codAmount,
+                      reference: codRef,
+                      notes: codNotes,
+                    });
+                    toast.success('COD collected', 'Payment marked paid.');
+                    load();
+                  } catch (err) {
+                    toast.error('COD collection failed', err.message);
+                  } finally {
+                    setCollectingCod(false);
+                  }
+                }}
+                className="space-y-3"
+              >
+                <FormField label="Collected Amount (₹)" required>
+                  <Input type="number" step="0.01" min="0" required value={codAmount} onChange={(e) => setCodAmount(e.target.value)} />
+                </FormField>
+                <FormField label="Receipt / UPI Ref (Optional)">
+                  <Input value={codRef} onChange={(e) => setCodRef(e.target.value)} placeholder="Receipt or delivery UPI ref" />
+                </FormField>
+                <FormField label="Notes">
+                  <Input value={codNotes} onChange={(e) => setCodNotes(e.target.value)} />
+                </FormField>
+                <Button type="submit" size="sm" loading={collectingCod} className="w-full">
+                  Confirm COD Collected
+                </Button>
+              </form>
             </Card>
           )}
 

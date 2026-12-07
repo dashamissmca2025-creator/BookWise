@@ -24,10 +24,12 @@ import { StockMovementsPage } from '@/pages/inventory/StockMovementsPage';
 import { SuppliersDeferredPage } from '@/pages/inventory/SuppliersDeferredPage';
 import { OrdersPage } from '@/pages/commerce/OrdersPage';
 import { OrderDetailPage } from '@/pages/commerce/OrderDetailPage';
+import { PaymentsPage } from '@/pages/commerce/PaymentsPage';
 import { CustomersPage } from '@/pages/commerce/CustomersPage';
 import { CouponsPage } from '@/pages/commerce/CouponsPage';
 import { TaxSettingsPage } from '@/pages/settings/TaxSettingsPage';
 import { BannersContentPage } from '@/pages/settings/BannersContentPage';
+import { PaymentSettingsPage } from '@/pages/settings/PaymentSettingsPage';
 import { ShippingSettingsPage } from '@/pages/settings/ShippingSettingsPage';
 import { WebsiteSettingsPage } from '@/pages/settings/WebsiteSettingsPage';
 import { StaffAccessPage } from '@/pages/operations/StaffAccessPage';
@@ -273,6 +275,14 @@ export default function App() {
                       }
                     />
                     <Route
+                      path="payments"
+                      element={
+                        <ProtectedRoute permission="payments.view">
+                          <PaymentsPage />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
                       path="customers"
                       element={
                         <ProtectedRoute permission="customers.view">
@@ -309,6 +319,14 @@ export default function App() {
                       element={
                         <ProtectedRoute permission="shipping.manage">
                           <ShippingSettingsPage />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="payment-settings"
+                      element={
+                        <ProtectedRoute permission="settings.manage">
+                          <PaymentSettingsPage />
                         </ProtectedRoute>
                       }
                     />

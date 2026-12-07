@@ -1,34 +1,27 @@
 # ARCHITECTURE.md — System Architecture & Technical Decisions
 
-> **Last Updated:** 2026-12-04 (Phase 3 Staff Panel Integrated)
+> **Last Updated:** 2026-12-07 (Phase 4 Payments, GST, Invoices & Production Config Integrated)
 
 ---
 
 ## 1. Confirmed Technology Stack
-- **Frontend:** React 19 + Vite (JavaScript ESM) + `react-router-dom` + Tailwind CSS + `lucide-react`
-- **Backend & Database:** Supabase (PostgreSQL, Supabase Auth, Supabase Storage, Row Level Security, `SECURITY DEFINER` RPCs, optional Deno Edge Function `admin-staff-manage`)
-- **Execution Model:** Additive SQL migrations executed manually by owner (`database_setup.sql` + `phase2_customer_setup.sql` + `phase3_staff_setup.sql`)
+- **Frontend:** React 19 + Vite (JavaScript ESM) + `react-router-dom` + Tailwind CSS + `lucide-react` + Razorpay Standard Checkout (`checkout.js` loaded dynamically)
+- **Backend & Database:** Supabase (PostgreSQL, Supabase Auth, Supabase Storage, Row Level Security, `SECURITY DEFINER` RPCs, Deno Edge Functions in `supabase/functions/`)
+- **Hosting:** Vercel (`vercel.json` -> `vite` + `dist` + SPA fallback)
+- **Execution Model:** Additive SQL migrations executed manually by owner (`database_setup.sql` + `phase2_customer_setup.sql` + `phase3_staff_setup.sql` + `phase4_payments_gst_invoices.sql`)
 
 ---
 
 ## 2. Route Boundaries (Storefront vs. Staff Portal vs. Admin Panel)
-- **Customer Storefront (`StorefrontLayout` at `/`):**
-  - Public discovery, cart, wishlist, offers, informational pages, customer auth (`/login`, `/register`, `/forgot-password`, `/reset-password`), and `CustomerProtectedRoute` (`/checkout`, `/account/*`).
-- **Staff Operational Portal (`StaffLayout` at `/staff/*`):**
-  - Staff auth: `/staff/login`, `/staff/forgot-password`, `/staff/reset-password` (public registration disabled).
-  - Protected staff routes (`StaffProtectedRoute` requiring active staff account + permission checks): `/staff/dashboard`, `/staff/profile`, `/staff/tasks`, `/staff/notifications`, `/staff/orders`, `/staff/orders/:orderId`, `/staff/inventory`, `/staff/inventory/stock-adjustments`, `/staff/products`, `/staff/products/:productId`, `/staff/customers`, `/staff/customers/:customerId`, `/staff/shipments`, `/staff/support`, `/staff/reports`, `/staff/activity`.
-- **Admin Panel (`AdminLayout` at `/admin/*`):**
-  - Admin auth: `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`.
-  - Protected strictly by `ProtectedRoute` (`isAdmin === true` + permission checks), preventing non-admin operational staff from entering `/admin/*`.
+- **Customer Storefront (`StorefrontLayout` at `/`):** Public discovery, cart, wishlist, offers, info pages, customer auth, and `CustomerProtectedRoute` (`/checkout`, `/account/*`, invoice PDF downloads, payment retry).
+- **Staff Operational Portal (`StaffLayout` at `/staff/*`):** Isolated operational portal (`StaffProtectedRoute`) with COD payment collection (`orders.update_status`) on `/staff/orders/:orderId`.
+- **Admin Panel (`AdminLayout` at `/admin/*`):** Strictly gated by `isAdmin` + permissions; includes `/admin/payments` (`payments.view`, `payments.refund`, `payments.reconcile`) and `/admin/payment-settings` (`settings.manage`).
 
 ---
 
-## 3. Data Flow & Security Architecture
-1. **Zero Client-Side Secrets:** Only `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` exist in Vite bundles; service-role key stays strictly in `supabase/functions/admin-staff-manage/index.ts`.
-2. **RBAC Resolution & Precedence (`has_permission` & `get_my_effective_permissions`):**
-   - `profiles.is_active = false` OR `roles.is_staff = false` → zero permissions.
-   - `roles.code = 'admin'` → full permissions.
-   - Non-admin staff: **Explicit `user_permissions` Deny > Explicit `user_permissions` Grant > `role_permissions` Grant**.
-3. **Hardened Operational Writes:**
-   - Direct REST writes to `public.orders` restricted strictly to `is_admin()`; staff status changes, assignments, shipments, tasks, support tickets, and own profile updates execute exclusively through validated `SECURITY DEFINER` RPCs with audit logging (`log_admin_activity`).
-   - `update_order_status_with_history` enforces the order state-transition matrix and restricts `cancelled`/`returned` (`orders.cancel`) and `refunded` (`is_admin()`).
+## 3. Payment, GST & Security Architecture
+1. **Zero Client-Side Secrets:** Browser bundles receive only `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, canonical `VITE_APP_URL`, and optional public `VITE_RAZORPAY_KEY_ID`. All privileged keys (`SUPABASE_SERVICE_ROLE_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RESEND_API_KEY`) stay strictly inside Supabase Edge Function Secrets.
+2. **Authoritative Backend Pricing & GST:** `_compute_checkout_summary` (mirrored in `src/lib/gstCalculator.js`) computes paise-accurate discounts, CGST+SGST (intra-state) vs IGST (inter-state) for inclusive/exclusive pricing, variant/book HSN & tax treatments (`taxable`, `exempt`, `nil_rated`, `zero_rated`, `non_gst`), pincode rules, and shipping GST.
+3. **Trusted Payment State Separation:** `orders.payment_status` & `payments.status` are separated from `orders.order_status`. Online orders reserve `inventory.reserved_quantity` in `create-razorpay-order` without emptying `cart_items`, and only transition to `paid`/`confirmed`, deduct `stock_quantity`, clear cart, and issue an immutable invoice after server-side HMAC-SHA256 verification + Razorpay API check or verified webhook (`confirm_razorpay_payment_tx`).
+4. **Immutable Invoices & Credit Notes:** Issued rows in `invoices` and `invoice_items` are protected by DB triggers (`protect_issued_invoice`). Refunds processed via `refund-razorpay-payment` or `razorpay-webhook` generate proportional `credit_notes` without altering historical invoices.
+5. **Centralized URL Resolution (`src/config/appConfig.js`):** Normalizes `VITE_APP_URL` for Supabase Auth email redirects (`AuthContext.jsx`) while preserving local development on `localhost`, and derives the canonical Edge Function webhook URL (`getRazorpayWebhookUrl()`).

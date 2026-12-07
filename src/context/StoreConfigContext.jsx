@@ -35,6 +35,7 @@ export function StoreConfigProvider({ children }) {
       website: config?.website || {},
       gst: config?.gst || {},
       shipping: config?.shipping || {},
+      payment: config?.payment || {},
       shippingZones: config?.shipping_zones || [],
       shippingMethods: config?.shipping_methods || [],
       categories,

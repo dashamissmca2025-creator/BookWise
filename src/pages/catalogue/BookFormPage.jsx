@@ -35,6 +35,8 @@ const emptyVariant = () => ({
   mrp: '',
   selling_price: '',
   weight_grams: '',
+  tax_category_id: '',
+  hsn_code: '',
   initial_stock: 0,
   low_stock_threshold: 5,
   is_default: true,
@@ -155,6 +157,8 @@ export function BookFormPage() {
               mrp: v.mrp ?? '',
               selling_price: v.selling_price ?? '',
               weight_grams: v.weight_grams || '',
+              tax_category_id: v.tax_category_id || '',
+              hsn_code: v.hsn_code || '',
               initial_stock: v.inventory?.[0]?.stock_quantity ?? v.inventory?.stock_quantity ?? 0,
               low_stock_threshold: v.inventory?.[0]?.low_stock_threshold ?? v.inventory?.low_stock_threshold ?? 5,
               is_default: Boolean(v.is_default),
@@ -570,6 +574,26 @@ export function BookFormPage() {
                           min="0"
                           value={v.low_stock_threshold}
                           onChange={(e) => updateVariant(idx, 'low_stock_threshold', e.target.value)}
+                        />
+                      </FormField>
+                      <FormField label="Variant Tax Override">
+                        <Select
+                          value={v.tax_category_id || ''}
+                          onChange={(e) => updateVariant(idx, 'tax_category_id', e.target.value)}
+                        >
+                          <option value="">Inherit from Book</option>
+                          {taxCategories.map((tc) => (
+                            <option key={tc.id} value={tc.id}>
+                              {tc.name} {tc.hsn_code ? `(${tc.hsn_code})` : ''}
+                            </option>
+                          ))}
+                        </Select>
+                      </FormField>
+                      <FormField label="Variant HSN Override">
+                        <Input
+                          value={v.hsn_code || ''}
+                          onChange={(e) => updateVariant(idx, 'hsn_code', e.target.value)}
+                          placeholder="Inherit from Book"
                         />
                       </FormField>
                     </div>

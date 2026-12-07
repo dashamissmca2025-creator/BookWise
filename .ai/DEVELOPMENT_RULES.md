@@ -1,21 +1,16 @@
 # DEVELOPMENT_RULES.md — Coding Standards, Project Rules & `.ai` Maintenance Protocol
 
-> **Last Updated:** 2026-12-03 (Step 5 Aligned)
+> **Last Updated:** 2026-12-07
 
 ---
 
 ## 1. Core Project Rules
 1. **Direct Online Store Only:** BookWise sells books directly; never add third-party marketplace/seller logic.
-2. **Confirmed Stack:** React + Vite + JavaScript (ESM) + Tailwind CSS + Supabase (`anon` key only in frontend).
-3. **Single SQL Source of Truth:** All database schema, triggers, functions, RLS policies, Storage buckets, and essential seeds live in `c:\Project\database_setup.sql`. Do not create disconnected SQL setup files.
-4. **Never Execute Owner's SQL Remotely:** The owner executes `database_setup.sql` manually in Supabase SQL Editor. Never claim the DB is live until verified by the owner.
-5. **Never Invent Business Data:** No fake customers, fake orders, fake GSTIN, invented tax rates, or hardcoded sales numbers. Mark unapproved modules/configs clearly as pending.
-6. **Design System Compliance (`ref/DESIGN.md`):** Use centralized CSS tokens (`#24382D`, `#F7F4EE`, `#EFE8DE`, `#B79A62`, `#20251F`), `Cormorant Garamond` + `DM Sans`, WCAG 2.2 AA focus & contrast, and `prefers-reduced-motion`.
+2. **Confirmed Stack:** React + Vite + JavaScript (ESM) + Tailwind CSS + Supabase (publishable key only in frontend; service-role & Razorpay secrets in Supabase Edge Function Secrets only).
+3. **Additive SQL Migrations:** Keep schema, triggers, functions, RLS policies, and grants inside versioned additive SQL scripts (`database_setup.sql` -> `phase2_customer_setup.sql` -> `phase3_staff_setup.sql` -> `phase4_payments_gst_invoices.sql`). Never execute destructive SQL remotely.
+4. **Never Invent Business Data:** No fake GSTINs, fabricated HSN/GST rates, invented shipping charges, or live Razorpay keys in code or docs.
+5. **Decimal-Safe Monetary Arithmetic:** Perform monetary, discount, tax, and paise splits using integer paise (`src/lib/gstCalculator.js` & SQL `bigint`/`numeric`), never unrounded JS floats.
+6. **Design System Compliance (`ref/DESIGN.md`):** Use centralized CSS tokens, `Cormorant Garamond` + `DM Sans`, WCAG 2.2 AA focus & contrast, and `prefers-reduced-motion`.
 
-## 2. Schema-Frontend Consistency Rule
-- Every `src/services/*.js` query must match exact table names, column names, enums, and RPC signatures in `database_setup.sql`.
-- If a schema change is required, update `database_setup.sql`, `.ai/DATABASE_SCHEMA.md`, affected services/forms, and instruct the owner how to re-run or migrate safely.
-
-## 3. Mandatory `.ai/` Maintenance Protocol
-- Update `.ai/TASKS.md`, `.ai/PROGRESS.md`, `.ai/DEVELOPMENT_LOG.md`, and `.ai/CURRENT_STATE.md` after every task/phase.
-- Update `.ai/FILE_MAP.md` when adding/removing files, `.ai/DATABASE_SCHEMA.md` when altering SQL, `.ai/DECISIONS.md` on decisions, `.ai/BUGS_AND_ISSUES.md` on bugs, and `.ai/TESTING.md` with exact commands and observed outputs.
+## 2. Mandatory `.ai/` Maintenance Protocol
+- Keep `.ai/CURRENT_STATE.md`, `.ai/PROGRESS.md`, `.ai/TASKS.md`, `.ai/DEVELOPMENT_LOG.md`, `.ai/DATABASE_SCHEMA.md`, `.ai/FILE_MAP.md`, `.ai/DECISIONS.md`, `.ai/BUGS_AND_ISSUES.md`, `.ai/TESTING.md`, `.ai/DEPLOYMENT.md`, `.ai/PROJECT_CONTEXT.md`, and `.ai/DEVELOPMENT_RULES.md` synchronized with verified outputs only.

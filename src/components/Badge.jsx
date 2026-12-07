@@ -23,9 +23,14 @@ export function getStatusTone(status) {
     case 'paid':
     case 'delivered':
     case 'issued':
+    case 'processed':
+    case 'matched':
+    case 'resolved':
     case 'success':
       return 'success';
     case 'pending':
+    case 'created':
+    case 'authorized':
     case 'confirmed':
     case 'processing':
     case 'packed':
@@ -37,6 +42,7 @@ export function getStatusTone(status) {
       return 'warning';
     case 'cancelled':
     case 'failed':
+    case 'mismatch':
     case 'archived':
     case 'inactive':
     case 'alert':
@@ -45,6 +51,7 @@ export function getStatusTone(status) {
     case 'returned':
     case 'refunded':
     case 'partially_refunded':
+    case 'credited':
       return 'forest';
     default:
       return 'neutral';

@@ -233,6 +233,8 @@ export async function saveBookComplete({ bookId, bookData, authorIds, variants, 
       discount_amount: Number(v.discount_amount || 0),
       discount_percentage: Number(v.discount_percentage || 0),
       weight_grams: v.weight_grams ? Number(v.weight_grams) : null,
+      tax_category_id: v.tax_category_id || null,
+      hsn_code: v.hsn_code?.trim() || null,
       is_default: Boolean(v.is_default),
       is_active: v.is_active !== false,
     };

@@ -1,22 +1,24 @@
 # BUGS_AND_ISSUES.md — Known Conflicts, Gaps, Errors & Resolutions
 
-> **Last Updated:** 2026-12-04
+> **Last Updated:** 2026-12-07
 
 ---
 
-## 1. Resolved Conflicts & Gaps
+## 1. Resolved Conflicts & Issues
 - **ISS-001 (Store Model):** Direct online store (no third-party marketplace).
 - **ISS-002 (Frontend Stack):** React + Vite + JavaScript + Tailwind CSS.
-- **GAP-002 (Staff Permission Matrix):** Addressed in `phase3_staff_setup.sql` with least-privilege role defaults and per-user grant/deny overrides, configurable in `/admin/staff-access`.
-- **SEC-001 (Phase 1 `orders_admin_write` & Unconstrained Status Transitions):** Hardened in `phase3_staff_setup.sql` by restricting direct `orders` table writes to `is_admin()` and validating state transitions inside `update_order_status_with_history`.
+- **BUG-003 (`Caller profile lookup failed: permission denied for table profiles` in `admin-staff-manage`):** Diagnosed as missing PostgreSQL `GRANT` privileges for `service_role` on `public.profiles` (`phase3_staff_setup.sql` pending execution + lack of `ALTER DEFAULT PRIVILEGES IN SCHEMA public ... TO service_role`). Resolved in `phase4_payments_gst_invoices.sql` Section 1 (`GRANT` + `ALTER DEFAULT PRIVILEGES`) without loosening customer `profiles` RLS, and enhanced error diagnostic hint in `supabase/functions/admin-staff-manage/index.ts`.
+- **SEC-001 (Phase 1 `orders_admin_write` & Unconstrained Status Transitions):** Hardened in `phase3_staff_setup.sql`.
+- **SEC-002 (Issued Invoice Immutability):** Enforced in `phase4_payments_gst_invoices.sql` via `protect_issued_invoice` / `protect_issued_invoice_items` triggers and `credit_notes` workflow.
+- **GAP-005 (Automated Unit Tests Missing):** Added Node native test runner (`npm test` -> `node --test tests/*.test.js`) with 8 passing GST/discount/shipping/refund/rounding tests.
 
 ## 2. Active Gaps / Pending Operational Actions
 - **GAP-001:** Missing "Page & Pine Bookshop" reference screenshot in `ref/` (using `ref/DESIGN.md` tokens).
-- **GAP-003:** GSTIN, legal business details, HSN codes, tax rates, shipping charges, contact info, and legal pages await owner input in Admin Settings.
+- **GAP-003:** Legal Business Profile, GSTIN, approved HSN codes/tax rates, shipping charges, Razorpay credentials (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`), and optional `RESEND_API_KEY` await owner input/configuration in Supabase Secrets & Admin Settings.
 - **GAP-004:** Suppliers & procurement workflow remain deferred.
-- **GAP-005:** No automated test runner (Vitest / Playwright) is installed in `package.json`; Phase 3 runtime/RLS checks require live verification after executing `phase2_customer_setup.sql` and `phase3_staff_setup.sql`.
-- **GAP-006:** `support_tickets` provides persistent staff/admin ticket management in `/staff/support`; customer-facing `/contact` currently displays static store contact info unless a customer ticket form is added in a future phase.
+- **GAP-007:** Canonical production URL confirmation (`VITE_APP_URL` in `.env` currently uses `https://bookwise-g2qzgdhis-dashami.vercel.app/`).
+- **GAP-008:** Live Supabase SQL execution (`phase2`, `phase3`, `phase4`), Edge Function deployment, and Razorpay Test-Mode E2E smoke tests pending owner action.
 
 ## 3. Build / Runtime Issues
-- **BUG-001 (`vite build` OS Policy block):** Resolved/Verified (`vite build` succeeds: `✓ 1726 modules transformed`, `6.06s`).
+- **BUG-001 (`vite build` OS Policy block):** Resolved/Verified (`vite build` succeeds: `✓ 1730 modules transformed`, `6.37s`).
 - **BUG-002 (`42501` missing schema grants in Phase 1):** Fixed in `database_setup.sql` Section 29.

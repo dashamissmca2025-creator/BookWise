@@ -1,6 +1,6 @@
 # TASKS.md — Phase & Step-Wise Task Tracker
 
-> **Last Updated:** 2026-12-04
+> **Last Updated:** 2026-12-07
 > **Legend:** `[ ]` Pending | `[/]` In Progress | `[x]` Completed | `[!]` Blocked / Needs Owner Action
 
 ---
@@ -11,16 +11,20 @@
 
 ## Phase 2 — Customer Website Development
 - [x] Built complete storefront, customer account, wishlist, cart, reviews, offers, and `phase2_customer_setup.sql`
-- [!] Owner executes `phase2_customer_setup.sql` in Supabase SQL Editor and verifies live customer flows
+- [!] Owner verifies/executes `phase2_customer_setup.sql` in Supabase SQL Editor
 
 ## Phase 3 — Staff Panel & Management System
 - [x] Step Zero inspection report and least-privilege permission matrix confirmed by owner
-- [x] Created `c:\Project\phase3_staff_setup.sql` (9 tables, `orders` assignment columns, hardened RLS, state-machine validation, per-user override resolution, 12 new RPCs, role permission seeds)
-- [x] Created `c:\Project\supabase\functions\admin-staff-manage\index.ts` (Admin-verified staff user provisioning & status ban sync)
-- [x] Updated `AuthContext.jsx`, `ProtectedRoute.jsx` (`ProtectedRoute` admin-only + `StaffProtectedRoute`), `LoginPage.jsx`, `CustomerAuthPages.jsx`, and `AccessDeniedPage.jsx`
-- [x] Built `StaffLayout.jsx`, `StaffAuthPages.jsx`, `StaffProfilePage.jsx`, `StaffDashboardPage.jsx`, `StaffOrdersPages.jsx`, `StaffInventoryPages.jsx`, `StaffFulfilmentPages.jsx`, and `StaffWorkspacePages.jsx`
-- [x] Enhanced `/admin/staff-access` (`StaffAccessPage.jsx` & `adminService.js`) with provisioning modal, HR metadata modal, and per-user permission overrides
-- [x] Verified `npm run lint`, `npm run build`, and SQL-to-frontend schema cross-check (0 missing tables/RPCs)
-- [!] Owner executes `phase3_staff_setup.sql` in Supabase SQL Editor and configures Redirect URLs
-- [!] Owner deploys `admin-staff-manage` Edge Function (optional, for in-app Auth user provisioning)
-- [!] Live E2E & negative RLS tests for `manager`, `inventory_staff`, `order_staff`, deactivated staff, and `customer`
+- [x] Created `c:\Project\phase3_staff_setup.sql` & `supabase/functions/admin-staff-manage/index.ts`
+- [x] Built `/staff/*` portal and `/admin/staff-access` management UI
+- [!] Owner executes `phase3_staff_setup.sql` in Supabase SQL Editor and deploys `admin-staff-manage`
+
+## Phase 4 (Step 9) — Razorpay Payments, GST, Invoices, Shipping & Production Config
+- [x] Audited entire project, RLS policies, `.env`, `vercel.json`, and `Caller profile lookup failed: permission denied for table profiles`
+- [x] Created `c:\Project\phase4_payments_gst_invoices.sql` (fixes `service_role` schema/table grants, adds payment/refund/webhook/credit-note/pincode/email tables, decimal-safe `_compute_checkout_summary`, and invoice/COD/payment RPCs)
+- [x] Created Razorpay, Invoice PDF, and shared Edge Functions (`create-razorpay-order`, `verify-razorpay-payment`, `razorpay-webhook`, `refund-razorpay-payment`, `reconcile-razorpay-payment`, `generate-invoice-pdf`)
+- [x] Integrated Razorpay Standard Checkout, retry/cancel/failure handling, and PDF invoice downloads into `CheckoutPage.jsx` and `CustomerOrdersPages.jsx`
+- [x] Built `/admin/payments` (`PaymentsPage.jsx`), `/admin/payment-settings` (`PaymentSettingsPage.jsx`), COD collection flows (`OrderDetailPage.jsx`, `StaffOrdersPages.jsx`), extended GST/Invoice & PIN Shipping settings, and variant tax overrides
+- [x] Added centralized `src/config/appConfig.js` and updated `AuthContext.jsx` redirects + `.env.example`
+- [x] Verified `npm test` (8/8 passed), `npm run lint` (0 errors), `npm run build` (`dist/` built cleanly, 0 secrets bundled)
+- [!] Owner executes `phase4_payments_gst_invoices.sql`, sets Supabase Edge Function secrets, deploys Edge Functions, enters legal GST/shipping business data, and runs live Razorpay test-mode smoke tests

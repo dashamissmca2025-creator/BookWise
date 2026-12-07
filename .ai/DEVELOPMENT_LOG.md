@@ -2,24 +2,22 @@
 
 ---
 
-## 2026-12-04 — Phase 3: Staff Panel & Management System Implementation
+## 2026-12-07 — Phase 4 (Step 9): Razorpay Payments, GST, Invoices, Shipping & Production Config
 - **Summary:**
-  - Conducted mandatory Step Zero inspection of codebase, Admin Panel, Customer Website, `database_setup.sql`, and `phase2_customer_setup.sql`; delivered Inspection Report & Proposed Permission Matrix and received owner confirmation.
-  - Created `c:\Project\phase3_staff_setup.sql` (9 new tables: `staff_profiles`, `user_permissions`, `staff_tasks`, `staff_task_history`, `shipments`, `shipment_events`, `notification_reads`, `support_tickets`, `support_ticket_messages`; `orders` assignment columns; explicit-deny override RBAC in `has_permission` & `get_my_effective_permissions`; hardened `orders` RLS & state-machine transition rules in `update_order_status_with_history`; 12 operational RPCs; least-privilege role permission seeds for `manager`, `inventory_staff`, and `order_staff`).
-  - Created Edge Function `supabase/functions/admin-staff-manage/index.ts` for Admin-authenticated Auth user provisioning and Auth ban/unban synchronization.
-  - Updated `AuthContext.jsx`, `ProtectedRoute.jsx` (isolating `/admin/*` to `isAdmin` and `/staff/*` to `StaffProtectedRoute`), `LoginPage.jsx`, `CustomerLoginPage`, and `AccessDeniedPage.jsx`.
-  - Built complete Staff Portal UI (`StaffLayout.jsx`, `StaffAuthPages.jsx`, `StaffProfilePage.jsx`, `StaffDashboardPage.jsx`, `StaffOrdersPages.jsx`, `StaffInventoryPages.jsx`, `StaffFulfilmentPages.jsx`, `StaffWorkspacePages.jsx`) and `staffService.js`.
-  - Enhanced `/admin/staff-access` (`StaffAccessPage.jsx`, `adminService.js`) with Staff Onboarding modal, HR Profile editor, and per-user permission override manager.
-  - Verified `npm run lint` (0 errors), `npm run build` (`✓ 1726 modules transformed`, `6.06s`), and SQL-to-frontend cross-check (`49` SQL tables / `29` SQL RPCs / `0` missing).
+  - Conducted mandatory full-repo audit (RLS, `.env`, `vercel.json`, `AuthContext.jsx`, Edge Functions) and identified root cause of `Caller profile lookup failed: permission denied for table profiles` (`service_role` SQL `GRANT`s / `ALTER DEFAULT PRIVILEGES` pending execution alongside `phase3_staff_setup.sql`, plus `42501` diagnostic hint added to `admin-staff-manage`).
+  - After owner approval, created `c:\Project\phase4_payments_gst_invoices.sql` adding `payment_settings`, `payment_attempts`, `payments`, `payment_refunds`, `webhook_events`, `reconciliation_logs`, `credit_notes`, `credit_note_items`, `shipping_pincode_rules`, `email_logs`, decimal-safe paise `_compute_checkout_summary`, and transactional invoice/payment/COD/credit-note RPCs.
+  - Built 6 Supabase Edge Functions + `_shared/common.ts` for Razorpay order creation, HMAC+API verification, raw-body idempotent webhooks, Admin refunds, reconciliation, and server-side A4 PDF invoice generation (`pdf-lib`).
+  - Integrated Razorpay Checkout into `CheckoutPage.jsx` & `CustomerOrdersPages.jsx`, built `/admin/payments` (`PaymentsPage.jsx`) and `/admin/payment-settings` (`PaymentSettingsPage.jsx`), enhanced `TaxSettingsPage.jsx`, `ShippingSettingsPage.jsx`, `OrderDetailPage.jsx`, `StaffOrdersPages.jsx`, and `BookFormPage.jsx`.
+  - Centralized `VITE_APP_URL` in `src/config/appConfig.js`, added `src/lib/gstCalculator.js` + `tests/gstCalculator.test.js` (`8/8` passing), verified `npm run lint` (0 errors) and `npm run build` (`1730` modules, `6.37s`).
+
+## 2026-12-04 — Phase 3: Staff Panel & Management System Implementation
+- Built `/staff/*` operational portal, `phase3_staff_setup.sql`, and `admin-staff-manage` Edge Function.
 
 ## 2026-12-04 — Development Seed Package (`supabase/seed-data/`)
-- **Summary:**
-  - Created 20 dummy book products across all 9 categories and 10 exam/grammar/computer collections with 41 generated placeholder artwork assets (`book-covers`, `author-portraits`, `publisher-logos`), `upload-assets.js`, and fixed `seed.sql` `42P10` (`book_variants` partial unique index `WHERE NOT EXISTS`).
+- Added 20 dummy books + 41 generated assets + `seed.sql` + `upload-assets.js`.
 
 ## 2026-12-04 — Phase 2: Customer Website & `phase2_customer_setup.sql` Implementation
-- **Summary:**
-  - Completed Step Zero inspection and built complete Customer Storefront under `/` while moving Admin Panel cleanly to `/admin/*`.
+- Built Customer Storefront under `/` and `phase2_customer_setup.sql`.
 
 ## 2026-12-03 — Step 5 & Supabase Connection
-- **Summary:**
-  - Built Admin Panel + consolidated `database_setup.sql` (35 tables, RLS, Storage, RBAC) and added explicit SQL `GRANT` statements in Section 29.
+- Built Admin Panel + consolidated `database_setup.sql` (35 tables, RLS, Storage, RBAC).

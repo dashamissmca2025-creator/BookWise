@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Download, FileText } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { fetchOrderDetail, updateOrderStatus } from '@/services/commerceService';
+import { downloadInvoicePdf, issueOrderInvoice, recordCodCollection } from '@/services/paymentService';
 import { formatDateTimeIST, formatINR } from '@/lib/formatters';
 import { ORDER_STATUS_LIFECYCLE, PAYMENT_METHOD_LABELS } from '@/utils/constants';
 import { Badge, getStatusTone } from '@/components/Badge';
@@ -30,9 +31,10 @@ function AddressBlock({ title, address }) {
 
 export function OrderDetailPage() {
   const { id } = useParams();
-  const { hasPermission } = useAuth();
+  const { isAdmin, hasPermission } = useAuth();
   const toast = useToast();
   const canUpdateStatus = hasPermission('orders.update_status');
+  const canManageInvoice = isAdmin || hasPermission('tax.manage') || hasPermission('invoices.manage');
 
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -44,6 +46,12 @@ export function OrderDetailPage() {
   const [courierName, setCourierName] = useState('');
   const [updating, setUpdating] = useState(false);
 
+  const [codAmount, setCodAmount] = useState('');
+  const [codRef, setCodRef] = useState('');
+  const [codNotes, setCodNotes] = useState('');
+  const [collectingCod, setCollectingCod] = useState(false);
+  const [invoiceBusy, setInvoiceBusy] = useState(false);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -53,6 +61,7 @@ export function OrderDetailPage() {
       setNextStatus(data.order_status);
       setTrackingNumber(data.tracking_number || '');
       setCourierName(data.courier_name || '');
+      setCodAmount(String(data.grand_total ?? ''));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -82,6 +91,54 @@ export function OrderDetailPage() {
       toast.error('Update failed', err.message);
     } finally {
       setUpdating(false);
+    }
+  };
+
+  const handleIssueInvoice = async () => {
+    if (!order) return;
+    setInvoiceBusy(true);
+    try {
+      const inv = await issueOrderInvoice(order.id);
+      toast.success('Invoice issued', `Generated invoice ${inv.invoice_number}.`);
+      load();
+    } catch (err) {
+      toast.error('Invoice failed', err.message);
+    } finally {
+      setInvoiceBusy(false);
+    }
+  };
+
+  const handleDownloadPdf = async (inv) => {
+    setInvoiceBusy(true);
+    try {
+      await downloadInvoicePdf({
+        orderId: order.id,
+        invoiceId: inv.id,
+        invoiceNumber: inv.invoice_number,
+      });
+    } catch (err) {
+      toast.error('PDF download failed', err.message);
+    } finally {
+      setInvoiceBusy(false);
+    }
+  };
+
+  const handleCodCollect = async (e) => {
+    e.preventDefault();
+    setCollectingCod(true);
+    try {
+      await recordCodCollection({
+        orderId: order.id,
+        collectedAmount: codAmount,
+        reference: codRef,
+        notes: codNotes,
+      });
+      toast.success('COD collection recorded', 'Order payment marked paid.');
+      load();
+    } catch (err) {
+      toast.error('COD update failed', err.message);
+    } finally {
+      setCollectingCod(false);
     }
   };
 
@@ -238,23 +295,59 @@ export function OrderDetailPage() {
               <p>
                 <strong>Payment Method:</strong> {PAYMENT_METHOD_LABELS[order.payment_method] || order.payment_method}
               </p>
+              {order.razorpay_order_id && (
+                <p className="font-mono text-[11px] text-ink-muted">Razorpay Order: {order.razorpay_order_id}</p>
+              )}
+              {order.razorpay_payment_id && (
+                <p className="font-mono text-[11px] text-ink-muted">Razorpay Payment: {order.razorpay_payment_id}</p>
+              )}
               <AddressBlock title="Shipping Address Snapshot" address={order.shipping_address_snapshot} />
               <AddressBlock title="Billing Address Snapshot" address={order.billing_address_snapshot} />
             </div>
           </Card>
 
+          {canUpdateStatus && order.payment_method === 'cod' && order.payment_status !== 'paid' && order.order_status !== 'cancelled' && (
+            <Card title="Record COD Payment Collection">
+              <form onSubmit={handleCodCollect} className="space-y-3">
+                <FormField label="Collected Amount (₹)" required>
+                  <Input type="number" step="0.01" min="0" required value={codAmount} onChange={(e) => setCodAmount(e.target.value)} />
+                </FormField>
+                <FormField label="Receipt / UPI Ref (Optional)">
+                  <Input value={codRef} onChange={(e) => setCodRef(e.target.value)} placeholder="Cash receipt or delivery UPI ref" />
+                </FormField>
+                <FormField label="Collection Notes">
+                  <Input value={codNotes} onChange={(e) => setCodNotes(e.target.value)} placeholder="Collected by courier / staff" />
+                </FormField>
+                <Button type="submit" size="sm" loading={collectingCod} className="w-full">
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Mark COD Collected &amp; Paid
+                </Button>
+              </form>
+            </Card>
+          )}
+
           <Card title="Invoice Snapshot">
             {invoice ? (
-              <div className="space-y-1.5 text-xs text-ink-secondary">
+              <div className="space-y-2 text-xs text-ink-secondary">
                 <p><strong>Invoice #:</strong> {invoice.invoice_number}</p>
+                <p><strong>Type:</strong> {invoice.invoice_type === 'bill_of_supply' ? 'Bill of Supply' : 'Tax Invoice'}</p>
                 <p><strong>Date:</strong> {formatDateTimeIST(invoice.invoice_date)}</p>
                 <p><strong>Status:</strong> {invoice.status}</p>
                 <p><strong>Seller GSTIN:</strong> {invoice.seller_gstin_snapshot || 'Not configured'}</p>
                 <p><strong>Place of Supply:</strong> {invoice.place_of_supply || '—'}</p>
                 <p><strong>Grand Total:</strong> {formatINR(invoice.grand_total)}</p>
+                <Button size="sm" variant="secondary" onClick={() => handleDownloadPdf(invoice)} loading={invoiceBusy} className="w-full mt-2">
+                  <Download className="h-3.5 w-3.5" /> Download Invoice PDF
+                </Button>
               </div>
             ) : (
-              <p className="text-xs text-ink-muted">No invoice record generated for this order yet.</p>
+              <div className="space-y-2">
+                <p className="text-xs text-ink-muted">No invoice record generated for this order yet.</p>
+                {canManageInvoice && order.order_status !== 'cancelled' && (
+                  <Button size="sm" variant="secondary" onClick={handleIssueInvoice} loading={invoiceBusy} className="w-full">
+                    <FileText className="h-3.5 w-3.5" /> Generate Invoice Now
+                  </Button>
+                )}
+              </div>
             )}
           </Card>
         </div>

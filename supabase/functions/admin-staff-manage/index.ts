@@ -57,8 +57,12 @@ Deno.serve(async (req) => {
       .single();
 
     if (callerErr || !callerProfile) {
+      const hint =
+        callerErr?.code === '42501' || callerErr?.message?.includes('permission denied')
+          ? ' — Run `GRANT USAGE ON SCHEMA public TO service_role; GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO service_role;` (included in phase4_payments_gst_invoices.sql) in Supabase SQL Editor and check SUPABASE_SERVICE_ROLE_KEY.'
+          : '';
       return jsonResponse(
-        { error: `Caller profile lookup failed: ${callerErr?.message || 'profile not found'}` },
+        { error: `Caller profile lookup failed: ${callerErr?.message || 'profile not found'}${hint}` },
         403
       );
     }

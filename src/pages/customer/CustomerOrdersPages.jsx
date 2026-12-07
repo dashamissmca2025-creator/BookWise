@@ -1,10 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Package } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Download, Package, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { useStoreConfig } from '@/context/StoreConfigContext';
+import { useToast } from '@/context/ToastContext';
 import { fetchCustomerOrderDetail, fetchCustomerOrders } from '@/services/customerAccountService';
+import {
+  createRazorpayOrder,
+  downloadInvoicePdf,
+  fetchCustomerOrderPayments,
+  loadRazorpayCheckoutScript,
+  reportRazorpayFailureOrCancel,
+  verifyRazorpayPayment,
+} from '@/services/paymentService';
 import { formatDateTimeIST, formatINR } from '@/lib/formatters';
-import { PAYMENT_METHOD_LABELS } from '@/utils/constants';
+import { PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS } from '@/utils/constants';
 import { Badge, getStatusTone } from '@/components/Badge';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
@@ -103,9 +113,14 @@ export function AccountOrderDetailPage() {
   const { orderId } = useParams();
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
+  const { payment: paymentConfig } = useStoreConfig();
+  const toast = useToast();
   const [order, setOrder] = useState(null);
+  const [paymentData, setPaymentData] = useState({ payments: [], refunds: [], creditNotes: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [retrying, setRetrying] = useState(false);
 
   const justPlaced = searchParams.get('placed') === '1';
 
@@ -113,7 +128,12 @@ export function AccountOrderDetailPage() {
     setLoading(true);
     setError('');
     try {
-      setOrder(await fetchCustomerOrderDetail(user.id, orderId));
+      const [ordRes, payRes] = await Promise.all([
+        fetchCustomerOrderDetail(user.id, orderId),
+        fetchCustomerOrderPayments(orderId).catch(() => ({ payments: [], refunds: [], creditNotes: [] })),
+      ]);
+      setOrder(ordRes);
+      setPaymentData(payRes);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -144,6 +164,95 @@ export function AccountOrderDetailPage() {
   const isException = ['cancelled', 'returned', 'refunded'].includes(order.order_status);
   const currentStageIndex = TRACKING_STAGES.findIndex((s) => s.key === order.order_status);
   const addr = order.shipping_address_snapshot || {};
+  const invoice = Array.isArray(order.invoices) ? order.invoices[0] : order.invoices;
+  const canRetryPayment =
+    Boolean(paymentConfig?.razorpay_enabled) &&
+    order.payment_method !== 'cod' &&
+    ['created', 'pending', 'failed', 'cancelled'].includes(order.payment_status) &&
+    order.order_status !== 'cancelled';
+
+  const handleDownloadInvoice = async () => {
+    if (!invoice) return;
+    setDownloadingPdf(true);
+    try {
+      await downloadInvoicePdf({
+        orderId: order.id,
+        invoiceId: invoice.id,
+        invoiceNumber: invoice.invoice_number,
+      });
+    } catch (err) {
+      toast.error('Invoice download failed', err.message);
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
+  const handleRetryPayment = async () => {
+    setRetrying(true);
+    try {
+      const [RazorpayCtor, orderRes] = await Promise.all([
+        loadRazorpayCheckoutScript(),
+        createRazorpayOrder({ retry_order_id: order.id }),
+      ]);
+      if (orderRes.already_paid) {
+        await load();
+        return;
+      }
+      const rzp = new RazorpayCtor({
+        key: orderRes.key_id,
+        amount: orderRes.amount_paise,
+        currency: 'INR',
+        name: 'BookWise',
+        description: `Retry Payment — Order ${orderRes.order_number}`,
+        order_id: orderRes.razorpay_order_id,
+        prefill: orderRes.prefill || {},
+        theme: { color: '#1B3B2B' },
+        handler: async (resp) => {
+          try {
+            await verifyRazorpayPayment({
+              order_id: order.id,
+              razorpay_order_id: resp.razorpay_order_id,
+              razorpay_payment_id: resp.razorpay_payment_id,
+              razorpay_signature: resp.razorpay_signature,
+            });
+            toast.success('Payment verified!', 'Your order is confirmed.');
+            load();
+          } catch (vErr) {
+            toast.error('Verification notice', vErr.message);
+          } finally {
+            setRetrying(false);
+          }
+        },
+        modal: {
+          ondismiss: async () => {
+            await reportRazorpayFailureOrCancel({
+              orderId: order.id,
+              razorpayOrderId: orderRes.razorpay_order_id,
+              status: 'cancelled',
+            }).catch(() => {});
+            setRetrying(false);
+            load();
+          },
+        },
+      });
+      rzp.on('payment.failed', async (failResp) => {
+        await reportRazorpayFailureOrCancel({
+          orderId: order.id,
+          razorpayOrderId: orderRes.razorpay_order_id,
+          status: 'failed',
+          code: failResp?.error?.code,
+          description: failResp?.error?.description,
+        }).catch(() => {});
+        toast.error('Payment failed', failResp?.error?.description || 'Please try again.');
+        setRetrying(false);
+        load();
+      });
+      rzp.open();
+    } catch (err) {
+      toast.error('Retry failed', err.message);
+      setRetrying(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -264,12 +373,59 @@ export function AccountOrderDetailPage() {
             <p>{addr.country || 'India'} • {addr.phone}</p>
           </div>
         </Card>
-        <Card title="Payment & Status History">
-          <p className="text-xs text-ink-secondary mb-3">
-            <strong>Method:</strong> {PAYMENT_METHOD_LABELS[order.payment_method] || order.payment_method} •{' '}
-            <strong>Status:</strong> {order.payment_status}
-          </p>
-          <ul className="space-y-2 text-xs">
+        <Card title="Payment, Invoice &amp; Status History">
+          <div className="space-y-3 text-xs text-ink-secondary mb-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p>
+                <strong>Method:</strong> {PAYMENT_METHOD_LABELS[order.payment_method] || order.payment_method}
+              </p>
+              <Badge tone={getStatusTone(order.payment_status)}>
+                {PAYMENT_STATUS_LABELS[order.payment_status] || order.payment_status}
+              </Badge>
+            </div>
+
+            {order.razorpay_payment_id && (
+              <p className="font-mono text-[11px] text-ink-muted">
+                Payment Ref: {order.razorpay_payment_id}
+              </p>
+            )}
+
+            {canRetryPayment && (
+              <Button size="sm" onClick={handleRetryPayment} loading={retrying}>
+                <RefreshCw className="h-3.5 w-3.5" /> Complete / Retry Payment ({formatINR(order.grand_total)})
+              </Button>
+            )}
+
+            {invoice && (
+              <div className="rounded-editorial border border-border-soft bg-surface-ivory/60 p-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-semibold text-ink-primary">Invoice {invoice.invoice_number}</p>
+                  <p className="text-[11px] text-ink-muted">
+                    Issued {formatDateTimeIST(invoice.invoice_date)}
+                  </p>
+                </div>
+                <Button size="sm" variant="secondary" onClick={handleDownloadInvoice} loading={downloadingPdf}>
+                  <Download className="h-3.5 w-3.5" /> Download PDF
+                </Button>
+              </div>
+            )}
+
+            {paymentData.refunds?.length > 0 && (
+              <div className="rounded-editorial border border-border-soft bg-surface-ivory/60 p-3 space-y-1">
+                <p className="font-semibold text-ink-primary">Refund History</p>
+                {paymentData.refunds.map((ref) => (
+                  <p key={ref.id} className="text-[11px] flex justify-between">
+                    <span>
+                      {formatINR(ref.amount)} ({ref.refund_type}) — {ref.status}
+                    </span>
+                    <span className="font-mono text-ink-muted">{ref.razorpay_refund_id || 'Pending'}</span>
+                  </p>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <ul className="space-y-2 text-xs border-t border-border-soft pt-3">
             {[...(order.order_status_history || [])]
               .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
               .map((h) => (

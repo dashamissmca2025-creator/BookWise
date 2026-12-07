@@ -1,34 +1,41 @@
 # CURRENT_STATE.md — Exact Development Status & Next Action
 
-> **Last Updated:** 2026-12-04 (Phase 3 Staff Panel Code & Migration Complete; `phase2_customer_setup.sql` & `phase3_staff_setup.sql` Pending Owner Execution)
+> **Last Updated:** 2026-12-07 (Phase 4 / Step 9: Razorpay, GST, Invoices, Shipping, Business Settings & Production Config Implemented Locally)
 
 ---
 
 ## 1. Current Phase
-**Phase 3 — BookWise Staff Panel and Management System** (Implementation Complete; Production Build, Lint & SQL-to-Frontend Cross-Check Passed; Awaiting Manual SQL Execution & Live E2E Verification)
+**Phase 4 (Step 9) — Razorpay Payment Gateway, GST, Invoices, Shipping & Production Configuration** (Code, Edge Functions, Additive SQL Migration, Unit Tests, Lint & Build Complete; Live Supabase SQL/Secrets & Owner Business Details Pending Execution)
 
 ---
 
 ## 2. Completed and Verified Work
-- [x] **Step Zero Inspection & Owner Confirmation:** Audited existing Admin Panel, Customer Website, `database_setup.sql`, and `phase2_customer_setup.sql`; produced inspection report + least-privilege permission matrix and received owner confirmation.
-- [x] **Additive SQL Migration (`phase3_staff_setup.sql`):** Created `staff_profiles`, `user_permissions`, `staff_tasks`, `staff_task_history`, `shipments`, `shipment_events`, `notification_reads`, `support_tickets`, `support_ticket_messages`, `orders` assignment columns (`assigned_staff_id`, `assigned_at`, `assigned_by`), updated `has_permission(key)` (with per-user `grant`/`deny` overrides where explicit `deny` takes precedence), hardened `orders_admin_write` RLS & `update_order_status_with_history` state machine, added 12 `SECURITY DEFINER` RPCs, and seeded least-privilege permissions for `manager`, `inventory_staff`, and `order_staff`.
-- [x] **Edge Function (`supabase/functions/admin-staff-manage/index.ts`):** Added Admin-verified staff Auth user creation and Auth ban/unban synchronization without exposing service-role secrets to the browser.
-- [x] **Auth & Portal Isolation:** Updated `AuthContext.jsx` (effective permission resolution via `get_my_effective_permissions()`, `staff_profiles` lookup, visibility re-verification), `ProtectedRoute.jsx` (`StaffProtectedRoute`, strict `isAdmin` gating on `/admin/*`), `LoginPage.jsx`, `CustomerLoginPage`, and `AccessDeniedPage.jsx`.
-- [x] **Staff Portal UI (`/staff/*`):** Implemented `StaffLayout`, `StaffAuthPages` (`/staff/login`, `/staff/forgot-password`, `/staff/reset-password`), `StaffProfilePage`, `StaffDashboardPage`, `StaffOrdersPage` / `StaffOrderDetailPage`, `StaffInventoryPage` / `StaffStockAdjustmentsPage` / `StaffProductsPage` / `StaffProductDetailPage`, `StaffCustomersPage` / `StaffCustomerDetailPage`, `StaffShipmentsPage`, `StaffSupportPage`, `StaffTasksPage`, `StaffNotificationsPage`, `StaffReportsPage`, and `StaffActivityPage`.
-- [x] **Admin Staff Integration (`/admin/staff-access`):** Enhanced `StaffAccessPage.jsx` and `adminService.js` with Edge-Function staff provisioning, HR metadata editor (`staff_profiles`), and per-user permission overrides (`grant`/`deny`/`inherit`).
-- [x] **Local Verification:** `npm run lint` (0 errors), `npm run build` (`✓ 1726 modules transformed`, built in `6.06s`), and SQL-to-frontend cross-check (49 tables / 29 RPCs, 0 missing) all passed.
+- [x] **Mandatory Step 9 Audit & Owner Approval:** Inspected full codebase, SQL migrations, RLS, Edge Functions, `.env`, `vercel.json`, and `AuthContext` redirects; diagnosed `Caller profile lookup failed: permission denied for table profiles` in `admin-staff-manage`; received owner approval.
+- [x] **Additive Phase 4 SQL Migration (`c:\Project\phase4_payments_gst_invoices.sql`):**
+  - Grants schema/table/sequence/function privileges + `ALTER DEFAULT PRIVILEGES` to `service_role` (resolving `42501` in Edge Functions).
+  - Extends `payment_status` enum (`created`, `authorized`, `cancelled`), `tax_categories` (`tax_treatment`, `gst_rate`, `pricing_tax_mode_override`, effective dates), `book_variants` (`tax_category_id`, `hsn_code`), `gst_settings` (shipping tax, COD invoice trigger, email settings, FY/pattern), `shipping_settings`, `orders`, `order_items`, and `invoices`/`invoice_items`.
+  - Adds `shipping_pincode_rules`, `payment_settings`, `payment_attempts`, `payments`, `payment_refunds`, `webhook_events`, `reconciliation_logs`, `credit_notes`, `credit_note_items`, `email_logs`, and immutability triggers on issued invoices.
+  - Updates `_compute_checkout_summary` (integer-paise decimal-safe arithmetic, shipping GST, pincode serviceability) and adds atomic RPCs (`issue_invoice_for_order`, `reserve_order_for_online_checkout`, `confirm_razorpay_payment_tx`, `release_order_stock_reservation`, `record_cod_collection`, `issue_credit_note_for_refund`, `auto_issue_cod_invoice_on_status`).
+- [x] **Trusted Supabase Edge Functions (`supabase/functions/`):**
+  - `_shared/common.ts`, `create-razorpay-order`, `verify-razorpay-payment`, `razorpay-webhook`, `refund-razorpay-payment`, `reconcile-razorpay-payment`, `generate-invoice-pdf` (A4 printable PDF using `pdf-lib`), plus improved `42501` hint in `admin-staff-manage`.
+- [x] **Frontend Payment, GST, Invoice & Production Config (`src/`):**
+  - `src/config/appConfig.js` + updated `AuthContext.jsx` canonical URL handling via `VITE_APP_URL` (`getCanonicalAppOrigin`, `buildAppUrl`, `getRazorpayWebhookUrl`).
+  - `src/lib/gstCalculator.js` (decimal-safe paise GST & proportional coupon/refund engine).
+  - `src/services/paymentService.js`, `CheckoutPage.jsx` (Razorpay Checkout modal + retry/failure/cancel handling + COD), `CustomerOrdersPages.jsx` (retry payment + PDF invoice download + refund status), `OrderDetailPage.jsx`, `StaffOrdersPages.jsx` (COD collection), `TaxSettingsPage.jsx`, `ShippingSettingsPage.jsx` (PIN rules), `PaymentsPage.jsx` (`/admin/payments`), `PaymentSettingsPage.jsx` (`/admin/payment-settings`), and `BookFormPage.jsx` (variant tax/HSN overrides).
+- [x] **Automated Tests, Lint & Production Build:** `npm test` (8/8 GST & refund unit tests passed), `npm run lint` (0 errors), `npm run build` (`✓ 1730 modules transformed`, `6.37s`, zero secret keys in `dist`).
 
 ---
 
-## 3. Pending Work / Next Actions
-- **Owner Manual Action 1:** Execute `c:\Project\phase2_customer_setup.sql` (if not already run) and `c:\Project\phase3_staff_setup.sql` in **Supabase Dashboard → SQL Editor**.
-- **Owner Manual Action 2:** Add `<ORIGIN>/staff/reset-password` and `<ORIGIN>/staff/login` to Supabase **Authentication → URL Configuration → Redirect URLs**.
-- **Owner Optional Action:** Deploy `supabase/functions/admin-staff-manage` (`supabase functions deploy admin-staff-manage`) for in-app Auth user creation (or continue creating Auth users in Supabase Dashboard and assigning roles in `/admin/staff-access`).
-- **Live Verification:** Run end-to-end live role/RLS/deactivation/order/inventory tests against live Supabase for `admin`, `manager`, `inventory_staff`, `order_staff`, and `customer`.
+## 3. Pending Work / Next Actions (Owner)
+- **Owner Manual Action 1:** Execute `c:\Project\phase2_customer_setup.sql` (if pending), `c:\Project\phase3_staff_setup.sql` (if pending), and `c:\Project\phase4_payments_gst_invoices.sql` in **Supabase Dashboard → SQL Editor**.
+- **Owner Manual Action 2:** Configure Supabase Edge Function Secrets (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and optional `RESEND_API_KEY`) and deploy Edge Functions (`admin-staff-manage`, `create-razorpay-order`, `verify-razorpay-payment`, `razorpay-webhook`, `refund-razorpay-payment`, `reconcile-razorpay-payment`, `generate-invoice-pdf`).
+- **Owner Manual Action 3:** Configure official Legal Business Profile, GSTIN, approved HSNs/tax slabs, shipping charges, and Razorpay Test Mode settings in `/admin/tax-settings`, `/admin/shipping-settings`, and `/admin/payment-settings`, plus verify Supabase Auth Redirect URLs and Razorpay Webhook URL (`https://bbiniaeadnwmocmwmirz.supabase.co/functions/v1/razorpay-webhook`).
+- **Live Verification:** Execute Razorpay test-mode E2E & webhook smoke tests against the deployed domain.
 
 ---
 
 ## 4. Database Execution Status
-- **`database_setup.sql` (Phase 1):** Executed & verified live (`categories`, `books` active).
-- **`phase2_customer_setup.sql` (Phase 2):** **PENDING OWNER EXECUTION / VERIFICATION**.
-- **`phase3_staff_setup.sql` (Phase 3):** **PENDING OWNER EXECUTION** (Generated and schema-checked locally).
+- **`database_setup.sql` (Phase 1):** Executed (`categories`, `books` verified earlier).
+- **`phase2_customer_setup.sql` (Phase 2):** **PENDING OWNER VERIFICATION**.
+- **`phase3_staff_setup.sql` (Phase 3):** **PENDING OWNER EXECUTION**.
+- **`phase4_payments_gst_invoices.sql` (Phase 4):** **PENDING OWNER EXECUTION** (Generated and verified locally).

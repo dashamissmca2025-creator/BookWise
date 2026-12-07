@@ -1,41 +1,46 @@
 # FILE_MAP.md — Project Files & Responsibilities
 
-> **Last Updated:** 2026-12-04
+> **Last Updated:** 2026-12-07
 
 ---
 
-## 1. Root, SQL Migrations & Edge Functions
+## 1. Root, SQL Migrations, Edge Functions & Tests
 | File | Responsibility |
 | :--- | :--- |
-| `database_setup.sql` | Phase 1 consolidated Supabase PostgreSQL setup (35 tables, RLS, Storage, seeds) |
-| `phase2_customer_setup.sql` | Phase 2 additive migration (carts, wishlists, reviews, newsletter, checkout RPCs, RLS) |
-| `phase3_staff_setup.sql` | Phase 3 additive migration (9 staff/operations tables, `orders` assignment, hardened RLS, state-machine RPCs, permission seeds) |
-| `supabase/functions/admin-staff-manage/index.ts` | Admin-only Deno Edge Function for Auth staff creation & Auth ban/unban synchronization |
-| `supabase/seed-data/` | Development seed package (`seed.sql`, `upload-assets.js`, `seed-summary.md`, 41 generated assets) |
-| `package.json`, `vite.config.js`, `tailwind.config.js`, `eslint.config.js` | React 19, Vite, Router, Tailwind CSS tokens, `@supabase/supabase-js`, ESLint |
-| `vercel.json` | Vercel deployment settings (`vite`, `dist` output, React Router SPA rewrite) |
+| `database_setup.sql` | Phase 1 core Supabase schema (35 tables, RLS, Storage, seeds) |
+| `phase2_customer_setup.sql` | Phase 2 additive migration (carts, wishlists, reviews, newsletter, checkout RPCs) |
+| `phase3_staff_setup.sql` | Phase 3 additive migration (9 staff tables, hardened RLS, state-machine RPCs, role permission seeds) |
+| `phase4_payments_gst_invoices.sql` | Phase 4 additive migration (Razorpay payments, refunds, webhooks, credit notes, PIN rules, `service_role` grants, paise GST/invoice engine) |
+| `supabase/config.toml` | Project ID & `verify_jwt = false` config for all Deno Edge Functions |
+| `supabase/functions/_shared/common.ts` | CORS, `verifyCallerUser`, `requireAdminCaller`, WebCrypto HMAC-SHA256, Razorpay API fetch, masked details, email dispatcher |
+| `supabase/functions/admin-staff-manage/index.ts` | Admin-only Auth staff creation & ban sync (updated `42501` diagnostic hint) |
+| `supabase/functions/create-razorpay-order/index.ts` | Backend order reservation + Razorpay Order creation (`amount` in paise) |
+| `supabase/functions/verify-razorpay-payment/index.ts` | Signature verification + Razorpay API check + atomic payment confirmation & cancel/fail reporting |
+| `supabase/functions/razorpay-webhook/index.ts` | Raw-body HMAC webhook verifier + idempotent `webhook_events` & payment/refund processor |
+| `supabase/functions/refund-razorpay-payment/index.ts` | Admin-only full/partial Razorpay refund initiation & credit note issuance |
+| `supabase/functions/reconcile-razorpay-payment/index.ts` | Admin-only Razorpay API connection verification & order reconciliation/recovery |
+| `supabase/functions/generate-invoice-pdf/index.ts` | Server-side printable A4 GST invoice PDF generator (`pdf-lib`) with owner/staff access control |
+| `tests/gstCalculator.test.js` | Automated Node unit tests covering GST, discounts, shipping tax, rounding & partial refunds |
+| `.env.example`, `vercel.json`, `package.json` | Public env template, Vercel `dist` + SPA rewrite config, scripts (`test`, `lint`, `build`) |
 
-## 2. Contexts, Layouts, Services & Shared Components (`src/`)
+## 2. Config, Libs, Contexts & Services (`src/`)
 | File | Responsibility |
 | :--- | :--- |
-| `src/context/AuthContext.jsx` | Supabase Auth, `profiles`, `staff_profiles`, `get_my_effective_permissions()`, focus re-validation |
-| `src/context/StoreConfigContext.jsx`, `CartContext.jsx`, `WishlistContext.jsx` | Public store config, persistent cart, and customer wishlist |
-| `src/layouts/StorefrontLayout.jsx` | Customer Storefront shell (`/`) |
-| `src/layouts/AdminLayout.jsx` | Admin Portal shell (`/admin/*`) |
-| `src/layouts/StaffLayout.jsx` | Permission-driven Staff Operations Portal shell (`/staff/*`) |
-| `src/components/ProtectedRoute.jsx` | `ProtectedRoute` (strict `isAdmin`), `StaffProtectedRoute` (`isAuthorizedStaff` + `permission`/`anyPermission`), `CustomerProtectedRoute` |
-| `src/services/adminService.js` | Admin dashboard metrics, RBAC matrix, staff metadata/overrides & Edge Function provisioning |
-| `src/services/staffService.js` | Permission-scoped Staff dashboard, profile update, order assignment, shipments, tasks, notifications, activity & support |
-| `src/services/commerceService.js`, `inventoryService.js`, `catalogueService.js`, `auditService.js` | Shared commerce, inventory, catalogue & audit helpers |
-| `src/services/storefrontService.js`, `customerAccountService.js` | Customer discovery & checkout/account services |
+| `src/config/appConfig.js` | Centralized `VITE_APP_URL` normalization, Edge Function & webhook URL derivation (zero secrets) |
+| `src/lib/gstCalculator.js` | Decimal-safe paise GST, discount, shipping tax & partial refund calculation helper |
+| `src/context/AuthContext.jsx` | Supabase Auth, `profiles`, `staff_profiles`, `get_my_effective_permissions()`, canonical URL redirects via `appConfig.js` |
+| `src/context/StoreConfigContext.jsx` | Public `website`, `gst`, `shipping`, `payment` (non-secret public Razorpay config), zones & methods |
+| `src/services/paymentService.js` | Razorpay Checkout loader, Edge Function invocations, transactions, refunds, reconciliation, COD collection, PIN rules, PDF downloads |
+| `src/services/adminService.js`, `staffService.js`, `commerceService.js`, `catalogueService.js`, `settingsService.js`, `customerAccountService.js` | Domain services |
 
-## 3. Staff Portal Pages (`src/pages/staff/`)
+## 3. Key Pages Added / Updated in Phase 4 (`src/pages/`)
 | File | Responsibility |
 | :--- | :--- |
-| `src/pages/staff/StaffAuthPages.jsx` | `/staff/login` (show/hide password, customer rejection), `/staff/forgot-password`, `/staff/reset-password` |
-| `src/pages/staff/StaffProfilePage.jsx` | `/staff/profile` contact profile editor & effective permission viewer |
-| `src/pages/staff/StaffDashboardPage.jsx` | `/staff/dashboard` role-tailored live operational metrics, tasks, alerts & quick actions |
-| `src/pages/staff/StaffOrdersPages.jsx` | `/staff/orders` & `/staff/orders/:orderId` queue filtering, assignment, validated status updates & shipment log |
-| `src/pages/staff/StaffInventoryPages.jsx` | `/staff/inventory`, `/staff/inventory/stock-adjustments`, `/staff/products`, `/staff/products/:productId` |
-| `src/pages/staff/StaffFulfilmentPages.jsx` | `/staff/customers`, `/staff/customers/:customerId`, `/staff/shipments`, `/staff/support` |
-| `src/pages/staff/StaffWorkspacePages.jsx` | `/staff/tasks`, `/staff/notifications`, `/staff/reports`, `/staff/activity` |
+| `src/pages/customer/CheckoutPage.jsx` | Razorpay Checkout modal (UPI, Card, NetBanking) + COD, optional B2B GSTIN, retry/failure/cancel handling |
+| `src/pages/customer/CustomerOrdersPages.jsx` | Customer payment retry button, refund history & PDF tax invoice download |
+| `src/pages/commerce/PaymentsPage.jsx` | `/admin/payments` transactions, attempts, refunds, webhook logs, reconciliation & refund UI |
+| `src/pages/settings/PaymentSettingsPage.jsx` | `/admin/payment-settings` Razorpay mode/status/webhook URL, connection verify & email settings/logs |
+| `src/pages/settings/TaxSettingsPage.jsx` | GST business profile, GST treatments (`taxable`/`exempt`/`nil_rated`/`zero_rated`), 0/5/12/18/28% slabs, shipping GST & COD invoice triggers |
+| `src/pages/settings/ShippingSettingsPage.jsx` | Default flat charge, Pan-India PIN mode & PIN code serviceability/COD rules |
+| `src/pages/commerce/OrderDetailPage.jsx`, `src/pages/staff/StaffOrdersPages.jsx` | Admin invoice issuance/PDF download + Admin/Staff COD collection recording |
+| `src/pages/catalogue/BookFormPage.jsx` | Variant-level `tax_category_id` & `hsn_code` override fields |

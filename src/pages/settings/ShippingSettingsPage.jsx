@@ -10,6 +10,7 @@ import {
   saveShippingSettings,
   saveShippingZone,
 } from '@/services/settingsService';
+import { deletePincodeRule, fetchPincodeRules, savePincodeRule } from '@/services/paymentService';
 import { formatINR } from '@/lib/formatters';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
@@ -30,6 +31,8 @@ export function ShippingSettingsPage() {
   const [settingsForm, setSettingsForm] = useState({
     free_shipping_enabled: false,
     free_shipping_threshold: '',
+    default_flat_shipping_charge: '0',
+    pincode_serviceability_mode: 'all_india',
     cod_enabled: true,
     cod_min_order_amount: '',
     cod_max_order_amount: '',
@@ -39,6 +42,17 @@ export function ShippingSettingsPage() {
   });
   const [zones, setZones] = useState([]);
   const [methods, setMethods] = useState([]);
+  const [pincodeRules, setPincodeRules] = useState([]);
+  const [pinModal, setPinModal] = useState(false);
+  const [pinForm, setPinForm] = useState({
+    pincode: '',
+    city: '',
+    state: '',
+    is_serviceable: true,
+    cod_allowed: true,
+    extra_shipping_charge: '0',
+    estimated_delivery_text: '',
+  });
 
   const [zoneModal, setZoneModal] = useState(false);
   const [zoneForm, setZoneForm] = useState({ name: '', regionsText: '', is_pan_india: false, is_active: true });
@@ -58,11 +72,16 @@ export function ShippingSettingsPage() {
     setLoading(true);
     setError('');
     try {
-      const { settings, zones: z, methods: m } = await fetchShippingConfiguration();
+      const [{ settings, zones: z, methods: m }, pins] = await Promise.all([
+        fetchShippingConfiguration(),
+        fetchPincodeRules().catch(() => []),
+      ]);
       if (settings) {
         setSettingsForm({
           free_shipping_enabled: Boolean(settings.free_shipping_enabled),
           free_shipping_threshold: settings.free_shipping_threshold ?? '',
+          default_flat_shipping_charge: settings.default_flat_shipping_charge ?? '0',
+          pincode_serviceability_mode: settings.pincode_serviceability_mode || 'all_india',
           cod_enabled: settings.cod_enabled !== false,
           cod_min_order_amount: settings.cod_min_order_amount ?? '',
           cod_max_order_amount: settings.cod_max_order_amount ?? '',
@@ -73,6 +92,7 @@ export function ShippingSettingsPage() {
       }
       setZones(z);
       setMethods(m);
+      setPincodeRules(pins);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -93,6 +113,8 @@ export function ShippingSettingsPage() {
           free_shipping_enabled: settingsForm.free_shipping_enabled,
           free_shipping_threshold:
             settingsForm.free_shipping_threshold === '' ? null : Number(settingsForm.free_shipping_threshold),
+          default_flat_shipping_charge: Number(settingsForm.default_flat_shipping_charge || 0),
+          pincode_serviceability_mode: settingsForm.pincode_serviceability_mode || 'all_india',
           cod_enabled: settingsForm.cod_enabled,
           cod_min_order_amount:
             settingsForm.cod_min_order_amount === '' ? null : Number(settingsForm.cod_min_order_amount),
@@ -156,6 +178,28 @@ export function ShippingSettingsPage() {
     }
   };
 
+  const handleSavePinRule = async (e) => {
+    e.preventDefault();
+    try {
+      await savePincodeRule({
+        pincode: pinForm.pincode.trim(),
+        city: pinForm.city.trim() || null,
+        state: pinForm.state.trim() || null,
+        is_serviceable: pinForm.is_serviceable,
+        cod_allowed: pinForm.cod_allowed,
+        extra_shipping_charge: Number(pinForm.extra_shipping_charge || 0),
+        estimated_delivery_text: pinForm.estimated_delivery_text.trim() || null,
+        is_active: true,
+      });
+      toast.success('PIN rule saved');
+      setPinModal(false);
+      setPinForm({ pincode: '', city: '', state: '', is_serviceable: true, cod_allowed: true, extra_shipping_charge: '0', estimated_delivery_text: '' });
+      load();
+    } catch (err) {
+      toast.error('Save failed', err.message);
+    }
+  };
+
   if (loading) return <LoadingState label="Loading shipping settings..." />;
   if (error) return <ErrorState message={error} onRetry={load} />;
 
@@ -184,6 +228,25 @@ export function ShippingSettingsPage() {
                   value={settingsForm.free_shipping_threshold}
                   onChange={(e) => setSettingsForm((p) => ({ ...p, free_shipping_threshold: e.target.value }))}
                 />
+              </FormField>
+              <FormField label="Default Flat Shipping (₹)" hint="Used if no method selected">
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={settingsForm.default_flat_shipping_charge}
+                  onChange={(e) => setSettingsForm((p) => ({ ...p, default_flat_shipping_charge: e.target.value }))}
+                />
+              </FormField>
+              <FormField label="PIN Code Serviceability Mode">
+                <Select
+                  value={settingsForm.pincode_serviceability_mode}
+                  onChange={(e) => setSettingsForm((p) => ({ ...p, pincode_serviceability_mode: e.target.value }))}
+                >
+                  <option value="all_india">All Pan-India PIN Codes</option>
+                  <option value="whitelist">Only Approved PIN Rules</option>
+                  <option value="blacklist">All India Except Blocked PINs</option>
+                </Select>
               </FormField>
             </div>
 
@@ -332,6 +395,42 @@ export function ShippingSettingsPage() {
         />
       </Card>
 
+      <Card
+        title="PIN Code Serviceability & COD Exceptions"
+        actions={
+          <Button size="sm" onClick={() => setPinModal(true)}>
+            <Plus className="h-4 w-4" /> Add PIN Rule
+          </Button>
+        }
+      >
+        <DataTable
+          columns={[
+            { key: 'pincode', label: 'PIN Code', render: (r) => <span className="font-mono font-semibold">{r.pincode}</span> },
+            { key: 'place', label: 'City / State', render: (r) => <span className="text-xs">{[r.city, r.state].filter(Boolean).join(', ') || '—'}</span> },
+            { key: 'service', label: 'Serviceable', render: (r) => <Badge tone={r.is_serviceable ? 'success' : 'danger'}>{r.is_serviceable ? 'Yes' : 'Blocked'}</Badge> },
+            { key: 'cod', label: 'COD', render: (r) => <Badge tone={r.cod_allowed ? 'success' : 'neutral'}>{r.cod_allowed ? 'Allowed' : 'No COD'}</Badge> },
+            { key: 'extra', label: 'Extra Charge', render: (r) => <span className="text-xs">{formatINR(r.extra_shipping_charge)}</span> },
+            {
+              key: 'actions',
+              label: 'Remove',
+              render: (r) => (
+                <button
+                  type="button"
+                  onClick={() => deletePincodeRule(r.id).then(load)}
+                  aria-label={`Delete ${r.pincode}`}
+                  className="rounded-editorial border border-border-soft p-1.5 text-status-error hover:bg-status-error/10"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              ),
+            },
+          ]}
+          rows={pincodeRules}
+          emptyTitle="No PIN code exceptions configured"
+          emptyDescription="Add PIN rules when restricting delivery zones, blocking COD, or adding remote-area charges."
+        />
+      </Card>
+
       <Modal open={zoneModal} onClose={() => setZoneModal(false)} title="Add Shipping Zone" maxWidth="max-w-md">
         <form onSubmit={handleCreateZone} className="space-y-4">
           <FormField label="Zone Name" required>
@@ -372,6 +471,33 @@ export function ShippingSettingsPage() {
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setMethodModal(false)}>Cancel</Button>
             <Button type="submit">Add Method</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={pinModal} onClose={() => setPinModal(false)} title="Add PIN Code Serviceability Rule" maxWidth="max-w-md">
+        <form onSubmit={handleSavePinRule} className="space-y-4">
+          <FormField label="6-Digit PIN Code" required>
+            <Input required maxLength={6} value={pinForm.pincode} onChange={(e) => setPinForm((p) => ({ ...p, pincode: e.target.value }))} placeholder="560001" />
+          </FormField>
+          <div className="grid grid-cols-2 gap-3">
+            <FormField label="City">
+              <Input value={pinForm.city} onChange={(e) => setPinForm((p) => ({ ...p, city: e.target.value }))} />
+            </FormField>
+            <FormField label="State">
+              <Input value={pinForm.state} onChange={(e) => setPinForm((p) => ({ ...p, state: e.target.value }))} />
+            </FormField>
+          </div>
+          <FormField label="Extra Shipping Charge (₹)">
+            <Input type="number" min="0" step="0.01" value={pinForm.extra_shipping_charge} onChange={(e) => setPinForm((p) => ({ ...p, extra_shipping_charge: e.target.value }))} />
+          </FormField>
+          <div className="flex gap-4">
+            <Checkbox id="pin-svc" label="Delivery Serviceable" checked={pinForm.is_serviceable} onChange={(e) => setPinForm((p) => ({ ...p, is_serviceable: e.target.checked }))} />
+            <Checkbox id="pin-cod" label="COD Allowed" checked={pinForm.cod_allowed} onChange={(e) => setPinForm((p) => ({ ...p, cod_allowed: e.target.checked }))} />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setPinModal(false)}>Cancel</Button>
+            <Button type="submit">Save PIN Rule</Button>
           </div>
         </form>
       </Modal>
