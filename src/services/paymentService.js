@@ -1,9 +1,9 @@
 import { getEdgeFunctionUrl } from '@/config/appConfig';
-import { buildRazorpayCheckoutOptions, isMobileBrowser } from '@/lib/razorpayOptions';
+import { buildRazorpayCheckoutOptions, detectDevicePlatform, isMobileBrowser } from '@/lib/razorpayOptions';
 import { requireSupabase } from '@/lib/supabaseClient';
 import { logActivity } from './auditService';
 
-export { buildRazorpayCheckoutOptions, isMobileBrowser };
+export { buildRazorpayCheckoutOptions, detectDevicePlatform, isMobileBrowser };
 
 let razorpayScriptPromise = null;
 
@@ -79,10 +79,13 @@ export async function openOrderRazorpayCheckout({
 
   onOrderReserved?.(orderRes);
 
+  let paymentSettled = false;
+
   const options = buildRazorpayCheckoutOptions({
     orderRes,
     preferredMethod,
     onHandler: async (response) => {
+      paymentSettled = true;
       onVerifying?.(true);
       try {
         const verifyRes = await verifyRazorpayPayment({
@@ -102,6 +105,7 @@ export async function openOrderRazorpayCheckout({
       }
     },
     onDismiss: async () => {
+      if (paymentSettled) return;
       try {
         await reportRazorpayFailureOrCancel({
           orderId: orderRes.order_id,
@@ -118,6 +122,7 @@ export async function openOrderRazorpayCheckout({
 
   const rzp = new RazorpayCtor(options);
   rzp.on('payment.failed', async (failResp) => {
+    paymentSettled = true;
     const errInfo = failResp?.error || {};
     const reason = errInfo.reason || '';
     const desc = errInfo.description || 'Payment failed. Please try again.';

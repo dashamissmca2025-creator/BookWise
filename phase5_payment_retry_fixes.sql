@@ -265,7 +265,7 @@ BEGIN
   UPDATE public.orders
   SET stock_state = CASE WHEN stock_state = 'committed' THEN 'committed' ELSE 'reserved' END,
       reservation_expires_at = now() + make_interval(mins => COALESCE(p_reservation_minutes, 30)),
-      payment_status = CASE WHEN payment_status = 'paid' THEN 'paid' ELSE 'pending' END
+      payment_status = CASE WHEN payment_status = 'paid' THEN 'paid'::public.payment_status ELSE 'pending'::public.payment_status END
   WHERE id = v_order.id
   RETURNING * INTO v_order;
 

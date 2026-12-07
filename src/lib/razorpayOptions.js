@@ -1,57 +1,81 @@
-// Pure helper functions for Razorpay Standard Checkout configuration (UPI Intent on mobile vs QR on desktop)
+// Pure helper functions for Razorpay Standard Checkout configuration.
+// Follows Razorpay Standard Checkout Web Integration:
+// - Never passes invalid `config.display.payment_methods` keys
+// - Never overrides Razorpay's native UPI Intent (Android mWeb) / Dynamic QR (Desktop) / iOS selection
+// - Never introduces deprecated manual UPI Collect VPA overrides
 
-export function isMobileBrowser(userAgentInput) {
+export function detectDevicePlatform(userAgentInput) {
   const ua =
     userAgentInput !== undefined
       ? String(userAgentInput || '')
       : typeof navigator !== 'undefined'
         ? String(navigator.userAgent || '')
         : '';
-  return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+
+  const isAndroid = /Android/i.test(ua);
+  const isIos = /iPhone|iPad|iPod/i.test(ua);
+  const isMobile = isAndroid || isIos || /webOS|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+
+  return {
+    isMobile,
+    isAndroid,
+    isIos,
+    isDesktop: !isMobile,
+  };
+}
+
+export function isMobileBrowser(userAgentInput) {
+  return detectDevicePlatform(userAgentInput).isMobile;
+}
+
+export function normalizeIndianContact(phoneInput) {
+  const raw = String(phoneInput || '').trim();
+  if (!raw) return '';
+  const digits = raw.replace(/\D/g, '');
+  if (/^[6-9]\d{9}$/.test(digits)) {
+    return `+91${digits}`;
+  }
+  if (/^91[6-9]\d{9}$/.test(digits)) {
+    return `+${digits}`;
+  }
+  if (/^0[6-9]\d{9}$/.test(digits)) {
+    return `+91${digits.slice(1)}`;
+  }
+  return raw;
 }
 
 export function buildRazorpayCheckoutOptions({
   orderRes,
   preferredMethod = 'upi',
-  userAgent,
   onHandler,
   onDismiss,
 }) {
-  const mobile = isMobileBrowser(userAgent);
-  const isTestMode = orderRes?.mode === 'test' || String(orderRes?.key_id || '').startsWith('rzp_test_');
+  const prefill = orderRes?.prefill ? { ...orderRes.prefill } : {};
+  const normalizedContact = normalizeIndianContact(prefill.contact);
+  if (normalizedContact) {
+    prefill.contact = normalizedContact;
+  }
 
-  // Official Razorpay Standard Checkout display config:
-  // - Live Mode: Mobile Web prioritizes UPI Intent (GPay/PhonePe/Paytm) with QR fallback;
-  //   Desktop Web uses Dynamic QR (excluding deprecated general UPI Collect).
-  // - Test Mode: Includes 'collect' flow alongside 'intent'/'qr' so Razorpay's sandbox UI
-  //   displays the input field for Test VPAs (`success@razorpay` / `failure@razorpay`).
-  const upiFlows = isTestMode
-    ? mobile
-      ? ['intent', 'collect', 'qr']
-      : ['collect', 'qr']
-    : mobile
-      ? ['intent', 'qr']
-      : ['qr'];
-
-  const displayConfig = {
-    display: {
-      payment_methods: {
-        upi: {
-          flows: upiFlows,
-          ...(mobile ? { apps: ['google_pay', 'phonepe', 'paytm'] } : {}),
+  // Only pass official `config.display.blocks` when highlighting Card or Net Banking first.
+  // For `upi`, leave `config` unset so Razorpay Standard Checkout natively selects UPI Intent
+  // on supported Android mobile browsers, Dynamic QR on Desktop, and platform-supported iOS UPI.
+  let config;
+  if (preferredMethod === 'card' || preferredMethod === 'netbanking') {
+    config = {
+      display: {
+        blocks: {
+          preferred: {
+            name: preferredMethod === 'card' ? 'Credit & Debit Cards' : 'Net Banking',
+            instruments: [{ method: preferredMethod }],
+          },
+        },
+        sequence: ['block.preferred'],
+        preferences: {
+          show_default_blocks: true,
         },
       },
-      sequence:
-        preferredMethod === 'card'
-          ? ['card', 'upi', 'netbanking']
-          : preferredMethod === 'netbanking'
-            ? ['netbanking', 'upi', 'card']
-            : ['upi', 'card', 'netbanking'],
-      preferences: {
-        show_default_blocks: true,
-      },
-    },
-  };
+    };
+  }
 
   return {
     key: orderRes.key_id,
@@ -60,14 +84,14 @@ export function buildRazorpayCheckoutOptions({
     name: 'BookWise',
     description: `Order ${orderRes.order_number}`,
     order_id: orderRes.razorpay_order_id,
-    prefill: orderRes.prefill || {},
+    prefill,
     notes: {
       order_id: orderRes.order_id,
       order_number: orderRes.order_number,
     },
     timeout: 600,
     retry: { enabled: true, max_count: 2 },
-    config: displayConfig,
+    ...(config ? { config } : {}),
     theme: { color: '#24382D' },
     handler: onHandler,
     modal: {

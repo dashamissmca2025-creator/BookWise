@@ -12,7 +12,7 @@ import {
   saveCustomerAddress,
 } from '@/services/customerAccountService';
 import {
-  isMobileBrowser,
+  detectDevicePlatform,
   openOrderRazorpayCheckout,
 } from '@/services/paymentService';
 import { formatINR } from '@/lib/formatters';
@@ -306,8 +306,8 @@ export function CheckoutPage() {
           <div className="space-y-1">
             <p className="font-semibold">Razorpay Test Mode Active (Sandbox Only)</p>
             <p className="text-ink-secondary">
-              Do not scan Test Mode QR codes using a real bank UPI app (live banking apps reject sandbox QR codes as &ldquo;Invalid UPI ID&rdquo;). To test UPI in Test Mode, use Razorpay&apos;s test ID{' '}
-              <code>success@razorpay</code> or <code>failure@razorpay</code> inside Razorpay Checkout.
+              Do not scan Test Mode QR codes with real banking apps — real UPI apps reject sandbox QRs as &ldquo;Invalid UPI QR Code&rdquo;, and real Google Pay / Paytm apps cannot settle Test Mode transactions. To test order confirmation and webhooks in Test Mode, use Razorpay&apos;s sandbox{' '}
+              <strong>Test Card</strong> or <strong>Netbanking</strong> flows inside Checkout (or <code>success@razorpay</code> / <code>failure@razorpay</code> when shown by Razorpay).
             </p>
           </div>
         </div>
@@ -315,9 +315,16 @@ export function CheckoutPage() {
 
       {razorpayEnabled && paymentConfig?.razorpay_mode === 'live' && (
         <div className="rounded-editorial border border-brand-forest/20 bg-brand-forest/5 p-3 text-xs text-ink-secondary">
-          {isMobileBrowser()
-            ? 'Mobile UPI Intent is enabled: choose Google Pay, PhonePe, Paytm, or another installed UPI app inside Razorpay Checkout.'
-            : 'Desktop UPI QR is enabled: scan the Razorpay Dynamic QR code using any UPI app, or pay via Card / Net Banking.'}
+          {(() => {
+            const platform = detectDevicePlatform();
+            if (platform.isAndroid) {
+              return 'Android Mobile Web: choose UPI inside Razorpay Checkout to pay via Google Pay, PhonePe, Paytm, or another installed UPI app.';
+            }
+            if (platform.isIos) {
+              return 'iOS Mobile Web: Razorpay Checkout displays the UPI and online payment options supported by your iOS browser.';
+            }
+            return 'Desktop Web: scan the Razorpay UPI QR code using any mobile UPI app, or pay via Card / Net Banking.';
+          })()}
         </div>
       )}
 

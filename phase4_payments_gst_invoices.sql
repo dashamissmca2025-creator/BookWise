@@ -1579,7 +1579,7 @@ BEGIN
 
   UPDATE public.orders
   SET stock_state = CASE WHEN stock_state = 'committed' THEN 'committed' ELSE 'released' END,
-      payment_status = CASE WHEN payment_status = 'paid' THEN 'paid' ELSE p_new_payment_status END,
+      payment_status = CASE WHEN payment_status = 'paid' THEN 'paid'::public.payment_status ELSE p_new_payment_status END,
       reservation_expires_at = NULL
   WHERE id = v_order.id;
 
