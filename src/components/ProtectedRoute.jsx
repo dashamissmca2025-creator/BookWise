@@ -1,12 +1,13 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
+import { resolveResetPasswordPath } from '@/lib/authRecovery';
 import { isSupabaseConfigured } from '@/lib/supabaseClient';
 import { LoadingState } from './StateViews';
 import { SetupGuidePage } from '@/pages/auth/SetupGuidePage';
 import { AccessDeniedPage } from '@/pages/auth/AccessDeniedPage';
 
 export function ProtectedRoute({ permission, children }) {
-  const { loading, isAuthenticated, isAdmin, isOperationalStaff, hasPermission, authError } = useAuth();
+  const { loading, isAuthenticated, hasRecoverySession, isAdmin, isOperationalStaff, hasPermission, authError } = useAuth();
   const location = useLocation();
 
   if (!isSupabaseConfigured) {
@@ -21,6 +22,10 @@ export function ProtectedRoute({ permission, children }) {
         </div>
       </div>
     );
+  }
+
+  if (hasRecoverySession) {
+    return <Navigate to={resolveResetPasswordPath(location.pathname)} replace />;
   }
 
   if (!isAuthenticated) {
@@ -53,7 +58,7 @@ export function ProtectedRoute({ permission, children }) {
 }
 
 export function StaffProtectedRoute({ permission, anyPermission, children }) {
-  const { loading, isAuthenticated, isAuthorizedStaff, profile, role, hasPermission, authError } = useAuth();
+  const { loading, isAuthenticated, hasRecoverySession, isAuthorizedStaff, profile, role, hasPermission, authError } = useAuth();
   const location = useLocation();
 
   if (!isSupabaseConfigured) {
@@ -68,6 +73,10 @@ export function StaffProtectedRoute({ permission, anyPermission, children }) {
         </div>
       </div>
     );
+  }
+
+  if (hasRecoverySession) {
+    return <Navigate to={resolveResetPasswordPath(location.pathname)} replace />;
   }
 
   if (!isAuthenticated) {
@@ -117,7 +126,7 @@ export function StaffProtectedRoute({ permission, anyPermission, children }) {
 }
 
 export function CustomerProtectedRoute({ children }) {
-  const { loading, isAuthenticated, profile, authError } = useAuth();
+  const { loading, isAuthenticated, hasRecoverySession, profile, authError } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -126,6 +135,10 @@ export function CustomerProtectedRoute({ children }) {
         <LoadingState label="Checking your BookWise account..." />
       </div>
     );
+  }
+
+  if (hasRecoverySession) {
+    return <Navigate to="/reset-password" replace />;
   }
 
   if (!isAuthenticated) {

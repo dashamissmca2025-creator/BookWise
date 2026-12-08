@@ -28,9 +28,9 @@
 | File | Responsibility |
 | :--- | :--- |
 | `src/config/appConfig.js` | Centralized `VITE_APP_URL` normalization, Edge Function & webhook URL derivation (zero secrets) |
-| `src/lib/gstCalculator.js`, `src/lib/razorpayOptions.js` | Decimal-safe paise GST calculator + Mobile UPI Intent / Desktop QR Razorpay options builder |
-| `src/components/ErrorBoundary.jsx` | Global React ErrorBoundary preventing uncaught component crashes |
-| `src/context/AuthContext.jsx` | Supabase Auth, `profiles`, `staff_profiles`, `get_my_effective_permissions()`, canonical URL redirects via `appConfig.js` |
+| `src/lib/gstCalculator.js`, `src/lib/razorpayOptions.js`, `src/lib/authRecovery.js` | Decimal-safe paise GST calculator + Razorpay Standard Checkout options + Password recovery URL/AMR/validation helpers |
+| `src/components/ErrorBoundary.jsx`, `src/components/ResetPasswordPanel.jsx` | Global React ErrorBoundary + shared Reset Password UI (Show/Hide, validation, recovery session guard, sign-out on update) |
+| `src/context/AuthContext.jsx` | Supabase Auth, `PASSWORD_RECOVERY` session isolation, `profiles`, `staff_profiles`, `get_my_effective_permissions()`, canonical URL redirects via `appConfig.js` |
 | `src/context/StoreConfigContext.jsx` | Public `website`, `gst`, `shipping`, `payment` (non-secret public Razorpay config), zones & methods |
 | `src/services/paymentService.js` | Razorpay Checkout loader, Edge Function invocations, transactions, refunds, reconciliation, COD collection, PIN rules, PDF downloads |
 | `src/services/adminService.js`, `staffService.js`, `commerceService.js`, `catalogueService.js`, `settingsService.js`, `customerAccountService.js` | Domain services |

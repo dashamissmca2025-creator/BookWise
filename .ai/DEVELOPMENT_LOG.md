@@ -2,6 +2,13 @@
 
 ---
 
+## 2026-12-08 — Password Reset & Supabase Recovery Session Fix
+- **Summary:**
+  - Inspected `AuthContext.jsx`, `ProtectedRoute.jsx`, `App.jsx`, `CustomerAuthPages.jsx`, `ForgotPasswordPage.jsx`, `ResetPasswordPage.jsx`, `LoginPage.jsx`, and `StaffAuthPages.jsx`.
+  - Fixed critical bug where `PASSWORD_RECOVERY` sessions were treated as ordinary authenticated logins (allowing dashboards/login pages to auto-redirect) and Reset Password pages did not sign out the temporary recovery session after `updateUser({ password })`.
+  - Added `src/lib/authRecovery.js` (`parseRecoveryUrlState`, `hasRecoveryAmrMethod`, `validatePasswordResetInput`, `normalizePasswordUpdateError`, route mappers) and shared `src/components/ResetPasswordPanel.jsx` (with Show/Hide password, invalid/expired link recovery state, double-submit protection, success confirmation, sign-out of recovery session, and redirect to manual Login).
+  - Updated `AuthContext.jsx` to isolate `PASSWORD_RECOVERY` / recovery-`amr` / `token_hash` sessions (`isAuthenticated = false`, `hasRecoverySession = true`), added `<RecoveryRouteGuard />` in `App.jsx`, guarded `ProtectedRoute.jsx`, added reset confirmation banners to Customer/Admin/Staff Login pages, and added `tests/authRecovery.test.js`.
+
 ## 2026-12-07 — Phase 4 (Step 9): Razorpay Payments, GST, Invoices, Shipping & Production Config
 - **Summary:**
   - Conducted mandatory full-repo audit (RLS, `.env`, `vercel.json`, `AuthContext.jsx`, Edge Functions) and identified root cause of `Caller profile lookup failed: permission denied for table profiles` (`service_role` SQL `GRANT`s / `ALTER DEFAULT PRIVILEGES` pending execution alongside `phase3_staff_setup.sql`, plus `42501` diagnostic hint added to `admin-staff-manage`).

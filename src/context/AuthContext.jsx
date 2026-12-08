@@ -1,6 +1,42 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { buildAppUrl } from '@/config/appConfig';
+import {
+  hasRecoveryAmrMethod,
+  isResetPasswordPath,
+  normalizePasswordUpdateError,
+  parseRecoveryUrlState,
+} from '@/lib/authRecovery';
 import { isSupabaseConfigured, supabase } from '@/lib/supabaseClient';
+
+const RECOVERY_SESSION_KEY = 'bw_password_recovery_active';
+
+function readRecoveryFlag() {
+  try {
+    return typeof window !== 'undefined' && window.sessionStorage?.getItem(RECOVERY_SESSION_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setRecoveryFlag() {
+  try {
+    if (typeof window !== 'undefined') {
+      window.sessionStorage?.setItem(RECOVERY_SESSION_KEY, '1');
+    }
+  } catch {
+    // Ignore storage restriction errors cleanly
+  }
+}
+
+function clearRecoveryFlag() {
+  try {
+    if (typeof window !== 'undefined') {
+      window.sessionStorage?.removeItem(RECOVERY_SESSION_KEY);
+    }
+  } catch {
+    // Ignore storage restriction errors cleanly
+  }
+}
 
 function normalizeAuthErrorMessage(err) {
   const raw = String(err?.message || '').trim();
@@ -30,6 +66,19 @@ export function AuthProvider({ children }) {
   const [permissions, setPermissions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState(null);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
+  const [recoveryError, setRecoveryError] = useState('');
+  const isPasswordRecoveryRef = useRef(false);
+
+  const updateRecoveryState = useCallback((active) => {
+    isPasswordRecoveryRef.current = active;
+    setIsPasswordRecovery(active);
+    if (active) {
+      setRecoveryFlag();
+    } else {
+      clearRecoveryFlag();
+    }
+  }, []);
 
   const loadUserAccess = useCallback(async (currentSession) => {
     if (!supabase || !currentSession?.user) {
@@ -132,24 +181,105 @@ export function AuthProvider({ children }) {
     }
 
     let mounted = true;
+    const initialUrlState =
+      typeof window !== 'undefined'
+        ? parseRecoveryUrlState(window.location.search, window.location.hash)
+        : parseRecoveryUrlState('', '');
 
-    supabase.auth
-      .getSession()
-      .then(({ data }) => {
-        if (!mounted) return;
-        setSession(data?.session ?? null);
-        loadUserAccess(data?.session ?? null);
-      })
-      .catch(() => {
-        if (mounted) {
-          setSession(null);
-          setLoading(false);
-        }
-      });
+    if (initialUrlState.urlError) {
+      setRecoveryError(initialUrlState.urlError);
+      updateRecoveryState(false);
+    }
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const applySessionState = (nextSession, eventName = null) => {
+      if (!mounted) return;
+
+      if (!nextSession?.user || eventName === 'SIGNED_OUT') {
+        updateRecoveryState(false);
+        setSession(null);
+        setProfile(null);
+        setStaffProfile(null);
+        setRole(null);
+        setPermissions([]);
+        setAuthError(null);
+        setLoading(false);
+        return;
+      }
+
+      const currentUrlState =
+        typeof window !== 'undefined'
+          ? parseRecoveryUrlState(window.location.search, window.location.hash)
+          : initialUrlState;
+      const onResetRoute =
+        typeof window !== 'undefined' && isResetPasswordPath(window.location.pathname);
+
+      const recoveryActive =
+        eventName === 'PASSWORD_RECOVERY' ||
+        hasRecoveryAmrMethod(nextSession) ||
+        (eventName === 'USER_UPDATED' && isPasswordRecoveryRef.current) ||
+        ((readRecoveryFlag() || isPasswordRecoveryRef.current) &&
+          (onResetRoute || currentUrlState.hasRecoveryParams));
+
+      if (recoveryActive) {
+        updateRecoveryState(true);
+        setRecoveryError('');
+        setSession(nextSession);
+        setProfile(null);
+        setStaffProfile(null);
+        setRole(null);
+        setPermissions([]);
+        setAuthError(null);
+        setLoading(false);
+        return;
+      }
+
+      updateRecoveryState(false);
+      setRecoveryError('');
       setSession(nextSession);
       loadUserAccess(nextSession);
+    };
+
+    if (initialUrlState.hasRecoveryTokenHash) {
+      updateRecoveryState(true);
+      supabase.auth
+        .verifyOtp({
+          token_hash: initialUrlState.tokenHash,
+          type: 'recovery',
+        })
+        .then(({ data, error }) => {
+          if (!mounted) return;
+          if (error) {
+            updateRecoveryState(false);
+            setRecoveryError(normalizePasswordUpdateError(error));
+            setSession(null);
+            setLoading(false);
+            return;
+          }
+          applySessionState(data?.session ?? null, 'PASSWORD_RECOVERY');
+        })
+        .catch((err) => {
+          if (!mounted) return;
+          updateRecoveryState(false);
+          setRecoveryError(normalizePasswordUpdateError(err));
+          setSession(null);
+          setLoading(false);
+        });
+    } else {
+      supabase.auth
+        .getSession()
+        .then(({ data }) => {
+          applySessionState(data?.session ?? null, null);
+        })
+        .catch(() => {
+          if (mounted) {
+            setSession(null);
+            setLoading(false);
+          }
+        });
+    }
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      applySessionState(nextSession, event);
     });
 
     // Re-verify account status & permissions on tab focus so deactivated staff lose access immediately
@@ -158,8 +288,13 @@ export function AuthProvider({ children }) {
         supabase.auth
           .getSession()
           .then(({ data }) => {
-            if (mounted && data?.session) {
-              loadUserAccess(data.session);
+            if (!mounted) return;
+            const sess = data?.session ?? null;
+            if (!sess) return;
+            if (isPasswordRecoveryRef.current || hasRecoveryAmrMethod(sess)) {
+              applySessionState(sess, 'PASSWORD_RECOVERY');
+            } else {
+              loadUserAccess(sess);
             }
           })
           .catch(() => {});
@@ -172,7 +307,7 @@ export function AuthProvider({ children }) {
       document.removeEventListener('visibilitychange', handleVisibility);
       authListener?.subscription?.unsubscribe();
     };
-  }, [loadUserAccess]);
+  }, [loadUserAccess, updateRecoveryState]);
 
   const signIn = useCallback(async (email, password) => {
     if (!supabase) throw new Error('Supabase is not configured.');
@@ -184,6 +319,8 @@ export function AuthProvider({ children }) {
     if (!rawPassword) {
       throw new Error('Please enter your password.');
     }
+    updateRecoveryState(false);
+    setRecoveryError('');
     const { data, error } = await supabase.auth.signInWithPassword({
       email: cleanEmail,
       password: rawPassword,
@@ -192,7 +329,7 @@ export function AuthProvider({ children }) {
       throw new Error(normalizeAuthErrorMessage(error));
     }
     return data;
-  }, []);
+  }, [updateRecoveryState]);
 
   const signUp = useCallback(async ({ email, password, fullName }) => {
     if (!supabase) throw new Error('Supabase is not configured.');
@@ -209,6 +346,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    updateRecoveryState(false);
+    setRecoveryError('');
     if (!supabase) return;
     await supabase.auth.signOut();
     setSession(null);
@@ -216,29 +355,64 @@ export function AuthProvider({ children }) {
     setStaffProfile(null);
     setRole(null);
     setPermissions([]);
-  }, []);
+  }, [updateRecoveryState]);
 
   const sendPasswordReset = useCallback(async (email, redirectPath = '/reset-password') => {
     if (!supabase) throw new Error('Supabase is not configured.');
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      throw new Error('Please enter a valid registered email address.');
+    }
     const redirectTo = buildAppUrl(redirectPath);
-    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+    const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, { redirectTo });
     if (error) throw error;
   }, []);
 
   const updatePassword = useCallback(async (newPassword) => {
     if (!supabase) throw new Error('Supabase is not configured.');
+    const { data: sessData } = await supabase.auth.getSession();
+    const activeSess = sessData?.session ?? null;
+    const validRecovery =
+      Boolean(activeSess?.user) &&
+      (isPasswordRecoveryRef.current || hasRecoveryAmrMethod(activeSess) || readRecoveryFlag());
+
+    if (!validRecovery) {
+      throw new Error('Your password recovery session has expired or is invalid. Please request a new reset link.');
+    }
+
     const { error } = await supabase.auth.updateUser({ password: newPassword });
-    if (error) throw error;
+    if (error) {
+      throw new Error(normalizePasswordUpdateError(error));
+    }
+
+    // Sign out the temporary recovery session strictly AFTER updateUser succeeds
+    // so the user must manually sign in with their email and new password.
+    try {
+      await supabase.auth.signOut();
+    } finally {
+      updateRecoveryState(false);
+      setRecoveryError('');
+      setSession(null);
+      setProfile(null);
+      setStaffProfile(null);
+      setRole(null);
+      setPermissions([]);
+      setAuthError(null);
+    }
+  }, [updateRecoveryState]);
+
+  const clearRecoveryError = useCallback(() => {
+    setRecoveryError('');
   }, []);
 
   const hasPermission = useCallback(
     (permKey) => {
-      if (!profile?.is_active || !role?.is_staff) return false;
+      if (isPasswordRecovery || !profile?.is_active || !role?.is_staff) return false;
       if (role.code === 'admin') return true;
       if (!permKey) return true;
       return permissions.includes(permKey);
     },
-    [permissions, profile?.is_active, role?.code, role?.is_staff]
+    [isPasswordRecovery, permissions, profile?.is_active, role?.code, role?.is_staff]
   );
 
   const value = useMemo(
@@ -251,12 +425,16 @@ export function AuthProvider({ children }) {
       permissions,
       loading,
       authError,
-      isAuthenticated: Boolean(session?.user),
-      isAuthorizedStaff: Boolean(profile?.is_active && role?.is_staff),
-      isOperationalStaff: Boolean(profile?.is_active && role?.is_staff && role?.code !== 'admin'),
-      isCustomer: Boolean(profile?.is_active && role?.code === 'customer'),
-      isActiveAccount: Boolean(profile?.is_active),
-      isAdmin: Boolean(profile?.is_active && role?.code === 'admin'),
+      isPasswordRecovery,
+      hasRecoverySession: Boolean(session?.user && isPasswordRecovery),
+      recoveryError,
+      clearRecoveryError,
+      isAuthenticated: Boolean(session?.user && !isPasswordRecovery),
+      isAuthorizedStaff: Boolean(!isPasswordRecovery && profile?.is_active && role?.is_staff),
+      isOperationalStaff: Boolean(!isPasswordRecovery && profile?.is_active && role?.is_staff && role?.code !== 'admin'),
+      isCustomer: Boolean(!isPasswordRecovery && profile?.is_active && role?.code === 'customer'),
+      isActiveAccount: Boolean(!isPasswordRecovery && profile?.is_active),
+      isAdmin: Boolean(!isPasswordRecovery && profile?.is_active && role?.code === 'admin'),
       hasPermission,
       refreshAccess: () => loadUserAccess(session),
       signIn,
@@ -273,6 +451,9 @@ export function AuthProvider({ children }) {
       permissions,
       loading,
       authError,
+      isPasswordRecovery,
+      recoveryError,
+      clearRecoveryError,
       hasPermission,
       loadUserAccess,
       signIn,

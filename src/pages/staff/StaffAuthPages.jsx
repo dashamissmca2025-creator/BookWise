@@ -1,24 +1,32 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
-import { ArrowLeft, Eye, EyeOff, Lock, Mail } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import logoImg from '@/assets/bookwise-logo.png';
 import { useAuth } from '@/context/AuthContext';
 import { isSupabaseConfigured } from '@/lib/supabaseClient';
 import { Button } from '@/components/Button';
 import { FormField, Input } from '@/components/FormControls';
+import { ResetPasswordPanel } from '@/components/ResetPasswordPanel';
 import { SetupGuidePage } from '@/pages/auth/SetupGuidePage';
 
 export function StaffLoginPage() {
-  const { signIn, isAuthenticated, isAuthorizedStaff, isCustomer, profile, loading, signOut } = useAuth();
+  const { signIn, isAuthenticated, hasRecoverySession, isAuthorizedStaff, isCustomer, profile, loading, signOut } = useAuth();
   const location = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const passwordResetSuccessMsg = location.state?.passwordResetSuccess
+    ? location.state?.message || 'Password updated successfully. Please sign in manually with your email and new password.'
+    : '';
 
   if (!isSupabaseConfigured) {
     return <SetupGuidePage />;
+  }
+
+  if (!loading && hasRecoverySession) {
+    return <Navigate to="/staff/reset-password" replace />;
   }
 
   if (!loading && isAuthenticated && isAuthorizedStaff) {
@@ -76,6 +84,16 @@ export function StaffLoginPage() {
                 Sign out and switch account
               </button>
             </div>
+          </div>
+        )}
+
+        {passwordResetSuccessMsg && (
+          <div
+            role="status"
+            className="mt-5 flex items-start gap-2 rounded-editorial border border-status-success/40 bg-status-success/10 px-3.5 py-2.5 text-xs font-medium text-ink-primary"
+          >
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-status-success mt-0.5" />
+            <span>{passwordResetSuccessMsg}</span>
           </div>
         )}
 
@@ -228,83 +246,14 @@ export function StaffForgotPasswordPage() {
 }
 
 export function StaffResetPasswordPage() {
-  const { updatePassword } = useAuth();
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [done, setDone] = useState(false);
-  const [error, setError] = useState('');
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError('');
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters long.');
-      return;
-    }
-    if (password !== confirmPassword) {
-      setError('Passwords do not match.');
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      await updatePassword(password);
-      setDone(true);
-    } catch (err) {
-      setError(err.message || 'Unable to update password. Request a fresh recovery link if expired.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   return (
-    <main className="min-h-screen flex items-center justify-center bg-surface-ivory px-4 py-10">
-      <div className="w-full max-w-md rounded-editorial border border-border-soft bg-surface-white p-8 shadow-soft">
-        <div className="flex flex-col items-center text-center">
-          <img src={logoImg} alt="BookWise" className="h-20 w-auto object-contain" />
-          <h1 className="mt-4 font-serif text-3xl font-semibold text-ink-primary">Set New Staff Password</h1>
-        </div>
-
-        {error && (
-          <div role="alert" className="mt-5 rounded-editorial border border-status-error/30 bg-status-error/5 p-3 text-xs text-status-error">
-            {error}
-          </div>
-        )}
-
-        {done ? (
-          <div className="mt-6 space-y-4 rounded-editorial border border-status-success/30 bg-status-success/5 p-4 text-sm">
-            <p className="font-semibold text-ink-primary">Password updated successfully.</p>
-            <Link to="/staff/login" className="inline-block text-xs font-semibold text-brand-forest hover:underline">
-              Continue to Staff Sign In &rarr;
-            </Link>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-            <FormField label="New Password" htmlFor="staff-new-pass" required hint="Minimum 8 characters.">
-              <Input
-                id="staff-new-pass"
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </FormField>
-            <FormField label="Confirm Password" htmlFor="staff-confirm-pass" required>
-              <Input
-                id="staff-confirm-pass"
-                type="password"
-                required
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-              />
-            </FormField>
-            <Button type="submit" loading={submitting} className="w-full">
-              Update Password
-            </Button>
-          </form>
-        )}
-      </div>
-    </main>
+    <ResetPasswordPanel
+      title="Set New Staff Password"
+      subtitle="Choose a strong password for your BookWise Staff Portal account."
+      loginPath="/staff/login"
+      forgotPasswordPath="/staff/forgot-password"
+      showLogo
+      wrappedInMain
+    />
   );
 }

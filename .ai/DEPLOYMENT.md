@@ -50,13 +50,17 @@ npx supabase functions deploy generate-invoice-pdf --project-ref bbiniaeadnwmocm
 
 ### 2.3 Supabase Auth URL Configuration
 In **Supabase Dashboard → Authentication → URL Configuration**:
-- **Site URL:** `https://<your-canonical-production-domain>`
-- **Redirect URLs:**
-  - `https://<your-canonical-production-domain>/login`
-  - `https://<your-canonical-production-domain>/reset-password`
-  - `https://<your-canonical-production-domain>/admin/reset-password`
-  - `https://<your-canonical-production-domain>/staff/login`
-  - `https://<your-canonical-production-domain>/staff/reset-password`
+- **Site URL:** `https://bookwise-g2qzgdhis-dashami.vercel.app` *(or your active canonical `VITE_APP_URL`)*
+- **Redirect URLs** (must allow both production `VITE_APP_URL` and local dev):
+  - `https://bookwise-g2qzgdhis-dashami.vercel.app/**` *(or explicit routes below)*
+  - `https://bookwise-g2qzgdhis-dashami.vercel.app/login`
+  - `https://bookwise-g2qzgdhis-dashami.vercel.app/reset-password`
+  - `https://bookwise-g2qzgdhis-dashami.vercel.app/admin/reset-password`
+  - `https://bookwise-g2qzgdhis-dashami.vercel.app/staff/login`
+  - `https://bookwise-g2qzgdhis-dashami.vercel.app/staff/reset-password`
+  - `http://localhost:5173/reset-password`
+  - `http://localhost:5173/admin/reset-password`
+  - `http://localhost:5173/staff/reset-password`
 
 ---
 

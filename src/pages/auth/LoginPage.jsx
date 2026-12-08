@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
-import { Lock, Mail } from 'lucide-react';
+import { CheckCircle2, Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import logoImg from '@/assets/bookwise-logo.png';
 import { useAuth } from '@/context/AuthContext';
 import { isSupabaseConfigured } from '@/lib/supabaseClient';
@@ -9,15 +9,23 @@ import { FormField, Input } from '@/components/FormControls';
 import { SetupGuidePage } from './SetupGuidePage';
 
 export function LoginPage() {
-  const { signIn, isAuthenticated, isAdmin, isAuthorizedStaff, loading } = useAuth();
+  const { signIn, isAuthenticated, hasRecoverySession, isAdmin, isAuthorizedStaff, loading } = useAuth();
   const location = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const passwordResetSuccessMsg = location.state?.passwordResetSuccess
+    ? location.state?.message || 'Password updated successfully. Please sign in manually with your email and new password.'
+    : '';
 
   if (!isSupabaseConfigured) {
     return <SetupGuidePage />;
+  }
+
+  if (!loading && hasRecoverySession) {
+    return <Navigate to="/admin/reset-password" replace />;
   }
 
   if (!loading && isAuthenticated && isAdmin) {
@@ -57,6 +65,16 @@ export function LoginPage() {
           </p>
         </div>
 
+        {passwordResetSuccessMsg && (
+          <div
+            role="status"
+            className="mt-5 flex items-start gap-2 rounded-editorial border border-status-success/40 bg-status-success/10 px-3.5 py-2.5 text-xs font-medium text-ink-primary"
+          >
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-status-success mt-0.5" />
+            <span>{passwordResetSuccessMsg}</span>
+          </div>
+        )}
+
         {error && (
           <div
             role="alert"
@@ -88,14 +106,22 @@ export function LoginPage() {
               <Lock className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-ink-muted" aria-hidden="true" />
               <Input
                 id="login-password"
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter your password"
-                className="pl-9"
+                className="pl-9 pr-10"
               />
+              <button
+                type="button"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="absolute right-2.5 top-2.5 rounded p-1 text-ink-muted hover:text-ink-primary"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
             </div>
           </FormField>
 

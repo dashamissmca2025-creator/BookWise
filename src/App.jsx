@@ -1,5 +1,7 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { AuthProvider } from '@/context/AuthContext';
+import { useEffect } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { isResetPasswordPath, parseRecoveryUrlState, resolveResetPasswordPath } from '@/lib/authRecovery';
 import { ToastProvider } from '@/context/ToastContext';
 import { StoreConfigProvider } from '@/context/StoreConfigContext';
 import { CartProvider } from '@/context/CartContext';
@@ -94,6 +96,32 @@ import {
   StaffTasksPage,
 } from '@/pages/staff/StaffWorkspacePages';
 
+function RecoveryRouteGuard() {
+  const { loading, hasRecoverySession } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (loading) return;
+    if (isResetPasswordPath(location.pathname)) return;
+
+    const urlState = parseRecoveryUrlState(location.search, location.hash);
+    if (hasRecoverySession) {
+      navigate(resolveResetPasswordPath(location.pathname), { replace: true });
+      return;
+    }
+
+    if (urlState.urlError) {
+      navigate(
+        `${resolveResetPasswordPath(location.pathname)}${location.search || ''}${location.hash || ''}`,
+        { replace: true }
+      );
+    }
+  }, [hasRecoverySession, loading, location.hash, location.pathname, location.search, navigate]);
+
+  return null;
+}
+
 export default function App() {
   return (
     <ToastProvider>
@@ -102,6 +130,7 @@ export default function App() {
           <CartProvider>
             <WishlistProvider>
               <BrowserRouter>
+                <RecoveryRouteGuard />
                 <Routes>
                   {/* Customer Storefront Routes */}
                   <Route element={<StorefrontLayout />}>

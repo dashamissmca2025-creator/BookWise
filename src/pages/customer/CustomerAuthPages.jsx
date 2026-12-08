@@ -1,18 +1,27 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Lock, Mail, User } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Eye, EyeOff, Lock, Mail, User } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { Button } from '@/components/Button';
 import { Checkbox, FormField, Input } from '@/components/FormControls';
+import { ResetPasswordPanel } from '@/components/ResetPasswordPanel';
 
 export function CustomerLoginPage() {
-  const { signIn, isAuthenticated, isAdmin, isAuthorizedStaff, loading } = useAuth();
+  const { signIn, isAuthenticated, hasRecoverySession, isAdmin, isAuthorizedStaff, loading } = useAuth();
   const location = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const passwordResetSuccessMsg = location.state?.passwordResetSuccess
+    ? location.state?.message || 'Password updated successfully. Please sign in manually with your email and new password.'
+    : '';
+
+  if (!loading && hasRecoverySession) {
+    return <Navigate to="/reset-password" replace />;
+  }
 
   if (!loading && isAuthenticated) {
     const dest =
@@ -41,6 +50,13 @@ export function CustomerLoginPage() {
         <h1 className="mt-1 font-serif text-3xl font-semibold text-ink-primary">Sign In</h1>
         <p className="mt-1 text-sm text-ink-secondary">Access your wishlist, saved addresses, and BookWise orders.</p>
 
+        {passwordResetSuccessMsg && (
+          <div role="status" className="mt-4 flex items-start gap-2 rounded-editorial border border-status-success/40 bg-status-success/10 p-3 text-xs text-ink-primary">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-status-success mt-0.5" />
+            <span>{passwordResetSuccessMsg}</span>
+          </div>
+        )}
+
         {error && (
           <div role="alert" className="mt-4 rounded-editorial border border-status-error/30 bg-status-error/5 p-3 text-xs text-status-error">
             {error}
@@ -68,13 +84,21 @@ export function CustomerLoginPage() {
               <Lock className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-ink-muted" />
               <Input
                 id="cust-login-pass"
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 required
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="pl-9"
+                className="pl-9 pr-10"
               />
+              <button
+                type="button"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="absolute right-2.5 top-2.5 rounded p-1 text-ink-muted hover:text-ink-primary"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
             </div>
           </FormField>
 
@@ -234,6 +258,7 @@ export function CustomerForgotPasswordPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setError('');
     setSubmitting(true);
     try {
@@ -289,52 +314,12 @@ export function CustomerForgotPasswordPage() {
 }
 
 export function CustomerResetPasswordPage() {
-  const { updatePassword } = useAuth();
-  const toast = useToast();
-  const navigate = useNavigate();
-  const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError('');
-    if (password.length < 8) return setError('Password must be at least 8 characters.');
-    if (password !== confirm) return setError('Passwords do not match.');
-    setSubmitting(true);
-    try {
-      await updatePassword(password);
-      toast.success('Password updated', 'Please sign in with your new password.');
-      navigate('/login', { replace: true });
-    } catch (err) {
-      setError(err.message || 'Unable to reset password.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   return (
-    <div className="mx-auto max-w-md px-4 py-14">
-      <div className="rounded-editorial border border-border-soft bg-surface-white p-7 shadow-soft">
-        <h1 className="font-serif text-3xl font-semibold text-ink-primary">Set New Password</h1>
-        {error && (
-          <div role="alert" className="mt-4 rounded-editorial border border-status-error/30 bg-status-error/5 p-3 text-xs text-status-error">
-            {error}
-          </div>
-        )}
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          <FormField label="New Password" htmlFor="crp-pw" required>
-            <Input id="crp-pw" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-          </FormField>
-          <FormField label="Confirm Password" htmlFor="crp-pw2" required>
-            <Input id="crp-pw2" type="password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
-          </FormField>
-          <Button type="submit" loading={submitting} className="w-full">
-            Update Password
-          </Button>
-        </form>
-      </div>
-    </div>
+    <ResetPasswordPanel
+      title="Set New Password"
+      subtitle="Choose a strong new password for your BookWise account."
+      loginPath="/login"
+      forgotPasswordPath="/forgot-password"
+    />
   );
 }
