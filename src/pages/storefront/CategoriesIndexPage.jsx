@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { BookOpen } from 'lucide-react';
 import { useStoreConfig } from '@/context/StoreConfigContext';
+import { getCategoryFallbackImage, resolveCategoryImageUrl } from '@/lib/categoryImages';
 import { getStoragePublicUrl } from '@/lib/supabaseClient';
 import { STORAGE_BUCKETS } from '@/utils/constants';
 import { EmptyState, LoadingState } from '@/components/StateViews';
@@ -38,13 +39,28 @@ export function CategoriesIndexPage() {
       ) : (
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
           {grouped.map((cat) => {
-            const imgUrl = cat.image_path
+            const storageUrl = cat.image_path
               ? getStoragePublicUrl(STORAGE_BUCKETS.CATEGORY_IMAGES, cat.image_path)
               : null;
+            const fallbackUrl = getCategoryFallbackImage(cat);
+            const imgUrl = resolveCategoryImageUrl(cat, storageUrl);
             return (
               <div key={cat.id} className="rounded-editorial border border-border-soft bg-surface-white overflow-hidden shadow-card flex flex-col">
                 <Link to={`/category/${cat.slug}`} className="relative h-40 bg-brand-forest flex items-end p-5 text-surface-white">
-                  {imgUrl && <img src={imgUrl} alt={cat.name} className="absolute inset-0 h-full w-full object-cover" />}
+                  {imgUrl && (
+                    <img
+                      src={imgUrl}
+                      alt={cat.name}
+                      loading="lazy"
+                      onError={(e) => {
+                        if (e.currentTarget.src !== fallbackUrl && !e.currentTarget.dataset.fallbackApplied) {
+                          e.currentTarget.dataset.fallbackApplied = '1';
+                          e.currentTarget.src = fallbackUrl;
+                        }
+                      }}
+                      className="absolute inset-0 h-full w-full object-cover"
+                    />
+                  )}
                   <div className="absolute inset-0 bg-gradient-to-t from-brand-forest-deep/90 via-brand-forest-deep/45 to-transparent" />
                   <div className="relative z-10 flex items-center gap-2">
                     <BookOpen className="h-5 w-5 text-accent-gold" aria-hidden="true" />

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 800" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="600" y2="800" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#354C3D"/>
+      <stop offset="0.55" stop-color="#25382D"/>
+      <stop offset="1" stop-color="#17231C"/>
+    </linearGradient>
+    <radialGradient id="warm" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(360 220) rotate(120) scale(430 340)">
+      <stop offset="0" stop-color="#F2DFC2" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#25382D" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="600" height="800" fill="url(#bg)"/>
+  <rect width="600" height="800" fill="url(#warm)"/>
+  <!-- Architectural warm terracotta arch backdrop -->
+  <path d="M150 280C150 185 215 120 300 120C385 120 450 185 450 280V535H150V280Z" fill="#C68762" fill-opacity="0.22" stroke="#D7B46A" stroke-opacity="0.35" stroke-width="2"/>
+  <!-- Studio plinth / wooden table -->
+  <rect x="0" y="535" width="600" height="265" fill="#3D2E25"/>
+  <rect x="0" y="535" width="600" height="4" fill="#C8A252" fill-opacity="0.4"/>
+  <!-- Eucalyptus stems behind vase -->
+  <path d="M405 340C388 265 385 190 400 115M412 340C435 270 462 215 495 160" stroke="#97B29E" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="388" cy="245" r="14" fill="#789982"/>
+  <circle cx="404" cy="195" r="13" fill="#89A992"/>
+  <circle cx="398" cy="145" r="11" fill="#9BB8A3"/>
+  <circle cx="445" cy="240" r="14" fill="#6F8F79"/>
+  <circle cx="470" cy="192" r="12" fill="#84A38D"/>
+  <!-- Terracotta ceramic vase -->
+  <path d="M362 340H446L435 375C458 405 466 445 455 495C449 522 430 535 404 535C378 535 359 522 353 495C342 445 350 405 373 375L362 340Z" fill="#BA6F4D"/>
+  <ellipse cx="404" cy="340" rx="42" ry="8" fill="#9C5738"/>
+  <!-- Stacked art & architecture coffee-table books -->
+  <rect x="85" y="485" width="270" height="50" rx="4" fill="#EFE7D6"/>
+  <rect x="92" y="492" width="254" height="36" rx="2" fill="#E3D7C0"/>
+  <rect x="85" y="485" width="28" height="50" rx="3" fill="#2D4437"/>
+  <rect x="105" y="438" width="235" height="47" rx="4" fill="#C8A252"/>
+  <rect x="105" y="438" width="24" height="47" rx="3" fill="#8E6F31"/>
+  <rect x="122" y="395" width="205" height="43" rx="4" fill="#2C4235"/>
+  <rect x="150" y="411" width="140" height="10" rx="2" fill="#EFE7D6" fill-opacity="0.7"/>
+  <!-- Brass sculpture ring -->
+  <circle cx="222" cy="356" r="36" stroke="#D7B46A" stroke-width="7"/>
+</svg>

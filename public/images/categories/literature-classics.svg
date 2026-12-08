@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 800" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="600" y2="800" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#293E31"/>
+      <stop offset="0.6" stop-color="#1E2F25"/>
+      <stop offset="1" stop-color="#131E18"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(300 310) rotate(90) scale(360 280)">
+      <stop offset="0" stop-color="#D7B46A" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#1E2F25" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="600" height="800" fill="url(#bg)"/>
+  <rect width="600" height="800" fill="url(#glow)"/>
+  <!-- Mahogany shelf -->
+  <rect x="0" y="575" width="600" height="225" fill="#2B1D16"/>
+  <rect x="0" y="575" width="600" height="5" fill="#C8A252" fill-opacity="0.45"/>
+  <!-- Classic upright cloth & leather bound book spines -->
+  <rect x="88" y="215" width="76" height="360" rx="6" fill="#5D2421"/>
+  <rect x="98" y="255" width="56" height="6" fill="#C8A252"/>
+  <rect x="98" y="272" width="56" height="3" fill="#C8A252" fill-opacity="0.7"/>
+  <rect x="98" y="510" width="56" height="6" fill="#C8A252"/>
+  <rect x="172" y="180" width="84" height="395" rx="6" fill="#24382D"/>
+  <rect x="184" y="220" width="60" height="7" fill="#D7B46A"/>
+  <rect x="184" y="320" width="60" height="85" rx="3" stroke="#D7B46A" stroke-width="2.5"/>
+  <circle cx="214" cy="362" r="16" stroke="#D7B46A" stroke-width="2"/>
+  <rect x="184" y="520" width="60" height="6" fill="#D7B46A"/>
+  <rect x="264" y="235" width="72" height="340" rx="6" fill="#D9CEB8"/>
+  <rect x="276" y="270" width="48" height="5" fill="#8D6D36"/>
+  <rect x="276" y="520" width="48" height="5" fill="#8D6D36"/>
+  <rect x="344" y="198" width="80" height="377" rx="6" fill="#354B5E"/>
+  <rect x="356" y="242" width="56" height="6" fill="#C8A252"/>
+  <rect x="356" y="515" width="56" height="6" fill="#C8A252"/>
+  <!-- Leaning classic volume with brass bookmark -->
+  <g transform="rotate(-11 475 575)">
+    <rect x="434" y="225" width="72" height="350" rx="6" fill="#6F4C33"/>
+    <rect x="444" y="265" width="52" height="6" fill="#D7B46A"/>
+    <rect x="444" y="515" width="52" height="6" fill="#D7B46A"/>
+  </g>
+  <!-- Open pocket classic in foreground -->
+  <path d="M165 605L302 580L438 605L302 652L165 605Z" fill="#EFE7D6"/>
+  <path d="M302 580V652" stroke="#C8BDA7" stroke-width="3"/>
+  <path d="M302 612L322 688L306 679L293 692L299 612Z" fill="#C8A252"/>
+</svg>

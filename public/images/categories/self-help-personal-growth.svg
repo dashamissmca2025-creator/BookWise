@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 800" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="600" y2="800" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#31493A"/>
+      <stop offset="0.55" stop-color="#24382D"/>
+      <stop offset="1" stop-color="#17241D"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(460 150) rotate(130) scale(460 360)">
+      <stop offset="0" stop-color="#F6E6BF" stop-opacity="0.55"/>
+      <stop offset="0.55" stop-color="#C8A252" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#24382D" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="desk" x1="0" y1="510" x2="600" y2="800" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4A3628"/>
+      <stop offset="1" stop-color="#2A1E15"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="800" fill="url(#bg)"/>
+  <rect width="600" height="800" fill="url(#sun)"/>
+  <!-- Sunlit arched window shadow -->
+  <path d="M120 70C120 35 160 15 215 15H385C440 15 480 35 480 70V460H120V70Z" fill="#EFE7D6" fill-opacity="0.06"/>
+  <path d="M298 15V460M120 225H480" stroke="#F6F2E9" stroke-opacity="0.08" stroke-width="4"/>
+  <!-- Wooden desk surface -->
+  <path d="M0 515L600 490V800H0V515Z" fill="url(#desk)"/>
+  <path d="M0 515L600 490" stroke="#C8A252" stroke-opacity="0.35" stroke-width="2"/>
+  <!-- Botanical sage branch in background -->
+  <path d="M115 510C122 410 148 310 190 220" stroke="#8CA893" stroke-width="4" stroke-linecap="round"/>
+  <ellipse cx="145" cy="370" rx="34" ry="14" transform="rotate(-35 145 370)" fill="#587D64"/>
+  <ellipse cx="182" cy="315" rx="36" ry="14" transform="rotate(28 182 315)" fill="#6B9177"/>
+  <ellipse cx="155" cy="262" rx="30" ry="12" transform="rotate(-40 155 262)" fill="#7EA389"/>
+  <ellipse cx="198" cy="224" rx="28" ry="11" transform="rotate(15 198 224)" fill="#8DB098"/>
+  <!-- Open clothbound journal -->
+  <path d="M105 560L280 515L465 550L288 615L105 560Z" fill="#1F3026"/>
+  <path d="M118 552L276 512L446 544L286 600L118 552Z" fill="#F5EFE2"/>
+  <path d="M276 512L286 600" stroke="#D7CEBC" stroke-width="3"/>
+  <path d="M158 548L252 526M172 558L260 536M308 532L404 548M304 545L394 560" stroke="#C8BEA9" stroke-width="2" stroke-linecap="round"/>
+  <!-- Gold bookmark ribbon -->
+  <path d="M281 555L308 632L294 624L283 637L277 555Z" fill="#C8A252"/>
+  <!-- Ceramic teacup & saucer -->
+  <ellipse cx="458" cy="520" rx="58" ry="16" fill="#E6DEC8"/>
+  <path d="M418 468C418 504 434 522 458 522C482 522 498 504 498 468H418Z" fill="#F7F2E7"/>
+  <ellipse cx="458" cy="468" rx="40" ry="11" fill="#D8C8AE"/>
+  <ellipse cx="458" cy="469" rx="33" ry="8" fill="#B57A45"/>
+  <path d="M496 476C514 476 516 501 495 504" stroke="#F7F2E7" stroke-width="5" stroke-linecap="round"/>
+  <!-- Gentle steam wisps -->
+  <path d="M446 446C438 430 452 416 444 398M468 442C462 426 476 410 468 392" stroke="#F6F2E9" stroke-opacity="0.38" stroke-width="3" stroke-linecap="round"/>
+</svg>
