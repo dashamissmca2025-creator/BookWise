@@ -338,7 +338,6 @@ export async function fetchBookDetailBySlug(slug) {
       category:categories!books_category_id_fkey(id, name, slug),
       subcategory:categories!books_subcategory_id_fkey(id, name, slug),
       publisher:publishers(id, name, slug, imprint_name, logo_path),
-      tax_category:tax_categories(id, name, hsn_code, cgst_rate, sgst_rate, igst_rate),
       book_authors(author_role, display_order, author:authors(id, name, slug, biography, image_path)),
       book_variants(*, inventory(stock_quantity, reserved_quantity)),
       book_images(*)
